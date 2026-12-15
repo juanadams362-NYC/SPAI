@@ -21,8 +21,13 @@ final class SoundManager {
     private var contaminationController: AudioPlaybackController?
 
     private init() {
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        // Leave the shared AVAudioSession alone at launch. Setting a category and
+        // activating it here claims the audio route while the app is silent, and
+        // visionOS's button-press feedback then times out waiting for it, so taps
+        // stop registering. This was found and fixed in September's headset testing
+        // (commits 9b9b58f and 0822b6d); the November pilot branch started from an
+        // older main and brought the old code back. AVAudioPlayer and RealityKit
+        // audio activate the session themselves when they actually play.
     }
 
     func play(_ name: String, ext: String = "mp3") {

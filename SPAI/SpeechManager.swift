@@ -183,6 +183,20 @@ final class VoiceInputManager {
             return
         }
 
+        // Configure the shared session for recording before touching the input node.
+        // Without this the input node can report a 0 Hz / 0-channel format and
+        // installTap traps ("IsFormatSampleRateAndChannelCountValid"). Ported from
+        // September's headset-tested fix (ee0ee13, da9df8a). `.mixWithOthers` shares
+        // the route so visionOS button feedback keeps working while the mic is open.
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothHFP, .mixWithOthers])
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch {
+            errorMessage = "Couldn't configure the microphone."
+            return
+        }
+
         recognitionTask?.cancel()
         recognitionTask = nil
         transcript = ""
@@ -193,6 +207,11 @@ final class VoiceInputManager {
 
         let inputNode = audioEngine.inputNode
         let recordingFormat = inputNode.outputFormat(forBus: 0)
+        guard recordingFormat.sampleRate > 0, recordingFormat.channelCount > 0 else {
+            errorMessage = "Microphone isn't available right now."
+            recognitionRequest = nil
+            return
+        }
         inputNode.removeTap(onBus: 0)
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
             request.append(buffer)
@@ -233,6 +252,10 @@ final class VoiceInputManager {
         audioEngine.inputNode.removeTap(onBus: 0)
         recognitionRequest?.endAudio()
         cleanupRecognition()
+        // Release the route: deactivate first, then restore the idle category.
+        // Changing the category while still active doesn't release it.
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
     }
 
     private func cleanupRecognition() {
