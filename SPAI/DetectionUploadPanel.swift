@@ -13,10 +13,7 @@ struct DetectionUploadPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SPAISpacing.m) {
-            Text("SIM TEST")
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .tracking(1.5)
-                .foregroundStyle(.white.opacity(0.5))
+            PanelHeader("Test Media", icon: "photo.on.rectangle.angled", tint: SPAIColor.secondary)
 
             Button {
                 if appModel.isUploadWindowOpen {
@@ -29,39 +26,36 @@ struct DetectionUploadPanel: View {
             } label: {
                 Label(appModel.isUploadWindowOpen ? "Close upload panel" : "Upload test media",
                       systemImage: appModel.isUploadWindowOpen ? "xmark.circle" : "photo.badge.plus")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .padding(.horizontal, SPAISpacing.l)
-                    .padding(.vertical, SPAISpacing.s + 2)
-                    .background(SPAIColor.primary, in: RoundedRectangle(cornerRadius: SPAIRadius.small))
             }
-            .buttonStyle(.plain)
-            .spaiHitTarget()
+            .buttonStyle(.spai(appModel.isUploadWindowOpen ? .glass : .tinted(SPAIColor.secondary), fullWidth: true))
 
             if service.isLoading {
-                Text("Detecting…")
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.5))
+                HStack(spacing: 10) {
+                    TypingDots(color: SPAIColor.primaryBright)
+                    Text("Detecting…")
+                        .font(SPAIFont.caption)
+                        .foregroundStyle(SPAIText.secondary)
+                }
             } else if let error = service.errorMessage {
-                Text(error)
-                    .font(.system(size: 12))
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(SPAIFont.caption)
                     .foregroundStyle(SPAIColor.warning)
                     .fixedSize(horizontal: false, vertical: true)
             } else if service.hasResult {
-                Text("\(service.detections.count) detection(s)")
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.5))
+                Label(service.detections.count == 1 ? "1 thing detected" : "\(service.detections.count) things detected",
+                      systemImage: "viewfinder")
+                    .font(SPAIFont.caption.weight(.semibold))
+                    .foregroundStyle(SPAIText.secondary)
                 if let tray = service.trayState?.capitalized {
-                    Text("Tray: \(tray)\(service.instrumentCount.map { " (\($0))" } ?? "")")
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.5))
+                    Label("Tray: \(tray)\(service.instrumentCount.map { " (\($0))" } ?? "")",
+                          systemImage: tray.lowercased() == "loaded" ? "tray.full.fill" : "tray")
+                        .font(SPAIFont.caption.weight(.semibold))
+                        .foregroundStyle(tray.lowercased() == "loaded" ? SPAIColor.safe : SPAIText.secondary)
                 }
             }
         }
         .padding(SPAISpacing.l)
-        .frame(width: 260)
-        .spaiPanelBackground(opacity: appModel.panelOpacity)
-        .ledBorder(cornerRadius: SPAIRadius.large, lineWidth: 1.5)
+        .frame(width: 280)
+        .spaiPanel(PanelID.upload)
     }
 }

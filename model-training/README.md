@@ -54,6 +54,15 @@ v1 trains on `shlokraval/ppe-dataset-yolov8` from Kaggle, filtered to keep only 
 
 This is construction PPE, not medical. See [Dataset Notes](../docs/dataset-notes.md) for the full reasoning and the planned path to medical-domain fine-tuning in v2+.
 
+## v5 — way better models
+
+- **Instruments:** [`v5_instruments.md`](v5_instruments.md). The model now names instruments
+  instead of calling every one "Adson Dressing Forceps".
+- **Gloves and hands:** [`v5_ppe.md`](v5_ppe.md). It covers the glove/hand double-labeling found
+  in the shipped model and the fixes already in the app and backend. It also has a one-notebook
+  retrain (`notebooks/spai_ppe_v5_training.ipynb`) with label auditing, YOLO11s, glove-tuned
+  augmentation and a ship-only-if-better gate.
+
 ## Roadmap
 
 - **v1** Glove detection (in progress)
