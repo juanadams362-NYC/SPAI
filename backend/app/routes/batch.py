@@ -4,6 +4,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.inference.detector import detector, InvalidImageError
 from app.logging_config import get_logger
+from app.routes.uploads import inference_slot
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -38,18 +39,19 @@ async def detect_batch(images: list[UploadFile] = File(...)) -> dict:
             })
             continue
 
-        image_bytes = await image.read()
+        image_bytes = await image.read(MAX_FILE_SIZE_BYTES + 1)
         if len(image_bytes) > MAX_FILE_SIZE_BYTES:
             results.append({
                 "index": index,
-                "error": f"Image too large ({len(image_bytes)} bytes).",
+                "error": f"Image too large (max {MAX_FILE_SIZE_BYTES} bytes).",
             })
             continue
 
         # Run the blocking inference off the event loop (same as single detect).
         # One unreadable image shouldn't fail the whole batch.
         try:
-            detection = await run_in_threadpool(detector.detect, image_bytes)
+            async with inference_slot():
+                detection = await run_in_threadpool(detector.detect, image_bytes)
         except InvalidImageError:
             results.append({"index": index, "error": "Could not read that image."})
             continue

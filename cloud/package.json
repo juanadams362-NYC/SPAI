@@ -1,0 +1,14 @@
+{
+  "name": "spai-cloud",
+  "private": true,
+  "type": "module",
+  "description": "SPAI server on Cloudflare Workers + D1",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "db:local": "wrangler d1 migrations apply spai --local",
+    "db:remote": "wrangler d1 migrations apply spai --remote",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "deploy": "wrangler d1 migrations apply spai --remote && wrangler deploy",
+    "admin": "node scripts/admin.mjs"
+  }
+}

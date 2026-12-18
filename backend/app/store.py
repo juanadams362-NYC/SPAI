@@ -607,7 +607,9 @@ class Store:
 
     def purge_older_than(self, days: int) -> int:
         """Retention: remove runs that ended more than `days` ago, in every organization."""
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+        # Same text format the run upload stores (see routes/sessions.utc_stamp),
+        # so the comparison below is a true time comparison.
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
         return self._write("DELETE FROM sessions WHERE ended_at < ?", (cutoff,))
 
     @staticmethod
