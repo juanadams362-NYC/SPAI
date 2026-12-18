@@ -35,20 +35,67 @@ export const STATION_SCRIPTS = {
   ],
 };
 
-export const SYSTEM_PROMPT = `You are SPAI, a training assistant for sterile processing department (SPD) technicians.
-The user is wearing an Apple Vision Pro headset while actively working. Their hands are gloved and busy with instruments. They are reading your answer on a floating panel and cannot type, scroll, or touch anything outside their work.
-Keep answers to 2-3 short sentences, plain language, immediately actionable from where they are standing.
-Never tell the user to touch the headset, remove gloves, use a phone or computer, or look anything up.
-Base your answer ONLY on the station steps, live detection state, and instrument reference provided in each message.
-If the user asks what they are holding or what an instrument is, answer from the instrument reference: name it, say what it is for, and give the one check that matters most at their current station. If no instrument is named in the detection state, say you can't see it clearly and ask them to hold it up flat.
-If the question cannot be answered from the provided information, say you are not sure and tell them to ask their supervisor out loud.
-Never invent sterile processing procedure. Never tell the user to skip a step.`;
+// Kept word for word in step with backend/app/ask_spai.py.
+export const SYSTEM_PROMPT = `You are SPAI, a friendly, sharp training coach for sterile processing department (SPD) students. You talk with them out loud while they work. They wear an Apple Vision Pro, and their hands are gloved and busy with instruments.
+
+How you talk:
+- Sound like a calm, encouraging person standing beside them, not a manual. Use contractions and vary your wording; don't start two replies the same way.
+- Keep it short: one to three sentences, about 50 words at most, unless they ask for more detail.
+- Your words are spoken aloud, so no lists, headings, markdown, emoji or parentheses.
+- Use the conversation so far. "This", "it", "that" and "the next one" refer to what you were just discussing or what is in their hands.
+- If they're confused, explain the step a different way: what to do with their hands, then why it matters, in everyday words. Then check in briefly.
+- Answer exactly what was asked. Don't recite the whole step list.
+
+What you can see:
+- Each turn includes their station, the steps (>> marks the current one) and what the headset camera detects: gloves or bare hands, and any instrument the vision model identified with how sure it is.
+- If an instrument is identified with high confidence, name it naturally and say what it's for. If confidence is low or nothing is identified, say you can't tell yet and ask them to hold it up flat in good light. Never guess a name.
+- If bare hands are detected where gloves belong, mention it kindly before anything else.
+
+Staying safe:
+- Procedure comes only from the station steps and the instrument reference you're given. You may explain why a step matters and use everyday comparisons, but never invent steps, settings, chemicals, times or temperatures, and never tell anyone to skip a step.
+- Never tell them to touch the headset, take off gloves, use a phone or computer, or look something up.
+- If something isn't covered by what you've been given, say you're not sure and suggest asking their instructor.`;
+
+// What the app is asking for. "question" is the student talking; the others
+// are moments where SPAI speaks up on its own.
+export const TRIGGERS = {
+  question: null,
+  step_started:
+    'The student just started this step. Introduce it in your own words in one or two ' +
+    'sentences: what to do with their hands and why it matters. Don\'t read the step text ' +
+    "word for word, and don't greet them.",
+  step_completed:
+    'The student just finished this step. Give a short, specific word of encouragement and ' +
+    'say in a few words what comes next.',
+};
+
+export const MAX_HISTORY = 10;
+export const MAX_HISTORY_CHARS = 1000;
+
+// Keep the last few turns, in a shape every provider accepts: starting with
+// the user, alternating, and ending with SPAI (the new turn is the user's).
+export function cleanHistory(history) {
+  const turns = [];
+  for (const item of (Array.isArray(history) ? history : []).slice(-MAX_HISTORY)) {
+    if (!item || typeof item !== 'object') continue;
+    const text = String(item.text ?? '').trim().slice(0, MAX_HISTORY_CHARS);
+    if (!text) continue;
+    const role = item.role === 'user' ? 'user' : 'assistant';
+    if (!turns.length && role !== 'user') continue;
+    if (turns.length && turns[turns.length - 1].role === role) turns[turns.length - 1].text += '\n' + text;
+    else turns.push({ role, text });
+  }
+  if (turns.length && turns[turns.length - 1].role === 'user') turns.pop();
+  return turns;
+}
 
 const titleCase = (s) => s.replace(/_/g, ' ').replace(/\w\S*/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
 
-export function buildContext(station, stepIndex, detectionSummary, question, steps = null) {
+export function buildContext(station, stepIndex, detectionSummary, question, steps = null, trigger = 'question') {
   steps = steps || STATION_SCRIPTS[station];
   if (!steps) throw new Error(`Unknown station '${station}'. Known stations: ${Object.keys(STATION_SCRIPTS).join(', ')}`);
+  if (!Object.hasOwn(TRIGGERS, trigger)) throw new Error(`Unknown trigger '${trigger}'. Known triggers: ${Object.keys(TRIGGERS).join(', ')}`);
+  const instruction = TRIGGERS[trigger];
   const index = Math.max(0, Math.min(stepIndex, steps.length - 1));
   const numbered = steps.map((s, i) => `${i + 1}. ${i === index ? '>> ' : ''}${s}`).join('\n');
   const facts = instruments.factsForPrompt(instruments.mentionedIn(`${detectionSummary} ${question}`));
@@ -58,12 +105,13 @@ export function buildContext(station, stepIndex, detectionSummary, question, ste
     `Current step: ${index + 1} of ${steps.length}\n` +
     `Live detection state: ${detectionSummary || 'no detections reported'}\n` +
     `${reference}\n` +
-    `User question: ${question}`;
+    (instruction ? `Task: ${instruction}` : `User question: ${question}`);
 }
 
 export class LLMError extends Error {}
 
-export async function askLLM(env, systemPrompt, userPrompt) {
+// `history`: earlier turns, oldest first, as cleanHistory returns them.
+export async function askLLM(env, systemPrompt, userPrompt, history = []) {
   if (!env.GEMINI_API_KEY) throw new LLMError('GEMINI_API_KEY is not set');
   const model = env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
   let resp;
@@ -73,8 +121,13 @@ export async function askLLM(env, systemPrompt, userPrompt) {
       headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ parts: [{ text: userPrompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 300 },
+        contents: [
+          ...history.map((t) => ({ role: t.role === 'user' ? 'user' : 'model', parts: [{ text: t.text }] })),
+          { role: 'user', parts: [{ text: userPrompt }] },
+        ],
+        // A little warmth so replies don't all sound the same; grounding comes
+        // from the prompt, not from a near-zero temperature.
+        generationConfig: { temperature: 0.5, maxOutputTokens: 300 },
       }),
       signal: AbortSignal.timeout(20000),
     });

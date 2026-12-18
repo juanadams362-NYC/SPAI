@@ -22,9 +22,9 @@ test('ask: built-in object names are not stations', async () => {
 test('ask is budgeted per headset', async () => {
   const s = await School.create();
   const codes = [];
-  for (let i = 0; i < 31; i++) codes.push((await s.headset.post('/ask', { question: 'Hi', station: 'inspection', step_index: 0 })).status);
-  assert.ok(codes.slice(0, 30).every((c) => c !== 429));
-  assert.equal(codes[30], 429);
+  for (let i = 0; i < 61; i++) codes.push((await s.headset.post('/ask', { question: 'Hi', station: 'inspection', step_index: 0 })).status);
+  assert.ok(codes.slice(0, 60).every((c) => c !== 429));
+  assert.equal(codes[60], 429);
 });
 
 test('instrument lookups ignore built-in object names', async () => {

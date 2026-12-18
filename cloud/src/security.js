@@ -105,7 +105,7 @@ export const LIMITS = {
   login: [8, 300],     // per email and per address
   pairing: [10, 300],  // per address
   pin: [20, 300],      // per headset, on top of the per-learner lockout
-  ask: [30, 300],      // per headset: each question is a paid AI call
+  ask: [60, 300],      // per headset: each question is a paid AI call; voice mode also speaks at step starts
 };
 
 export async function rateHit(DB, kind, key) {
