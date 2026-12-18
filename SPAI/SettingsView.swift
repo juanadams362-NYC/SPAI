@@ -267,6 +267,7 @@ struct SettingsView: View {
         case .unpaired:    connectionStatus = "This headset was disconnected from the dashboard. Connect it again from the home screen."
         case .unreachable: connectionStatus = "The server didn't answer. Check this headset is online."
         case .outdated:    connectionStatus = "The server is an older version without schools and sign-in."
+        case .accessEnded: connectionStatus = "Your school's SPAI access has ended. Runs stay on this headset until it's renewed."
         }
     }
 

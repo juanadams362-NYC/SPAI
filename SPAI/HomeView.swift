@@ -178,6 +178,7 @@ struct HomeView: View {
         case .unpaired:    return "Not connected to a school"
         case .unreachable: return "Working offline"
         case .outdated:    return "Server needs updating"
+        case .accessEnded: return "School access has ended"
         }
     }
 
@@ -191,6 +192,8 @@ struct HomeView: View {
             return "Practice works without a school. To sign students in and send runs to an instructor, connect this headset."
         case .unreachable:
             return "Signed-in students can still work. Runs are saved on this headset and sent when the server is back."
+        case .accessEnded:
+            return "Students can still practise as guests. Runs already on this headset are kept and sent once your admin renews SPAI."
         case .outdated:
             return "The server is an older version without schools and sign-in. Guidance still works."
         }
