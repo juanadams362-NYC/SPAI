@@ -74,6 +74,10 @@ export function scoreSession(session, rubric = null) {
       completed: done,
       clean: done && !Object.values(issues).some(Boolean),
       ...issues,
+      // Steps the camera couldn't confirm, so the student confirmed them by
+      // hand. Costs no points (the headset can't always see), but a teacher
+      // should know which parts of a "clean" station nobody verified.
+      overrides: count(events, 'manual_override', key),
     };
   });
 
@@ -104,4 +108,39 @@ export function coachingNotes(perStation, completed, stationsCompleted) {
   }
   if (!notes.length) notes.push('Clean run. Every station completed with no alerts.');
   return notes;
+}
+
+// ---- skills: what a learner can reliably do, station by station ----------------------
+//
+// A single score says how one run went. A teacher signing someone off needs
+// to know which stations they do well *every time*. Each station gets one of:
+//
+//   mastered    the last two attempts were both clean
+//   developing  at least one of the last three attempts was clean
+//   needs_work  attempted, but none of the last three were clean
+//   not_yet     never attempted
+//
+// Only runs whose PIN was confirmed count. An attempt is a run that
+// finished the station or ran into trouble there.
+
+export const SKILL_LEVELS = ['mastered', 'developing', 'needs_work', 'not_yet'];
+export const SKILL_LABELS = { mastered: 'Mastered', developing: 'Developing', needs_work: 'Needs work', not_yet: 'Not yet' };
+
+const attempted = (st) => st.completed || st.contamination || st.send_back || st.redo || st.count_mismatch;
+
+// runs: oldest first, each with .identity and .result.stations.
+export function stationSkills(runs) {
+  const verified = runs.filter((r) => r.identity === 'verified' && r.result && Array.isArray(r.result.stations));
+  return STATIONS.map((key) => {
+    const attempts = verified
+      .map((r) => r.result.stations.find((st) => st.station === key))
+      .filter((st) => st && attempted(st));
+    const lastThree = attempts.slice(-3);
+    const lastTwo = attempts.slice(-2);
+    let level = 'not_yet';
+    if (lastTwo.length === 2 && lastTwo.every((st) => st.clean)) level = 'mastered';
+    else if (lastThree.some((st) => st.clean)) level = 'developing';
+    else if (attempts.length) level = 'needs_work';
+    return { station: key, title: STATION_TITLES[key], level, label: SKILL_LABELS[level], attempts: attempts.length };
+  });
 }

@@ -97,3 +97,44 @@ test('workflow: contamination halts until acknowledged', () => {
   assert.equal(w.state, 'in_progress');
   assert.equal(w.current_step, null);
 });
+
+// ---- skills ---------------------------------------------------------------------------
+
+const runWith = (station, fields, identity = 'verified') => ({
+  identity,
+  result: { stations: scoring.STATIONS.map((key) => ({
+    station: key, completed: false, clean: false, contamination: 0, send_back: 0, redo: 0, count_mismatch: 0,
+    ...(key === station ? fields : {}),
+  })) },
+});
+const clean = { completed: true, clean: true };
+const messy = { completed: true, clean: false, redo: 1 };
+const skillAt = (runs, station) => scoring.stationSkills(runs).find((k) => k.station === station);
+
+test('two clean tries in a row is mastered', () => {
+  assert.equal(skillAt([runWith('inspection', messy), runWith('inspection', clean), runWith('inspection', clean)], 'inspection').level, 'mastered');
+});
+
+test('a slip after a clean run drops back to developing', () => {
+  assert.equal(skillAt([runWith('inspection', clean), runWith('inspection', clean), runWith('inspection', messy)], 'inspection').level, 'developing');
+});
+
+test('three messy tries needs work; never tried is not yet', () => {
+  const runs = [runWith('packaging', messy), runWith('packaging', messy), runWith('packaging', messy)];
+  assert.equal(skillAt(runs, 'packaging').level, 'needs_work');
+  assert.equal(skillAt(runs, 'seal_validation').level, 'not_yet');
+  assert.equal(skillAt(runs, 'packaging').attempts, 3);
+});
+
+test('runs with an unconfirmed PIN do not count toward skills', () => {
+  const runs = [runWith('inspection', clean, 'unconfirmed'), runWith('inspection', clean, 'unconfirmed')];
+  assert.equal(skillAt(runs, 'inspection').level, 'not_yet');
+});
+
+test('steps confirmed by hand are counted per station, without costing points', () => {
+  const run = cleanRun('x');
+  run.events.splice(3, 0, ev('manual_override', 'inspection'));
+  const r = scoring.scoreSession(run);
+  assert.equal(r.score, 100);
+  assert.equal(r.stations.find((s) => s.station === 'inspection').overrides, 1);
+});
