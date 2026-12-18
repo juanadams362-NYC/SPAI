@@ -59,10 +59,10 @@ struct SystemCheckView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(check.title)
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(SPAIText.primary)
                             Text(check.detail)
                                 .font(.system(size: 13))
-                                .foregroundStyle(.white.opacity(0.78))
+                                .foregroundStyle(Color.ink(0.78))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -118,6 +118,9 @@ struct SystemCheckView: View {
         case .outdated:
             results.append(Check(title: "Server is out of date", level: .fail,
                                  detail: "Update the SPAI server before the session."))
+        case .accessEnded:
+            results.append(Check(title: "School access has ended", level: .fail,
+                                 detail: "Your school's SPAI plan has lapsed or is paused. Practice works; runs are kept and sent once it's renewed."))
         }
 
         // 2. Roster.

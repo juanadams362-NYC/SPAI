@@ -548,7 +548,7 @@ struct GuideBubbleView: View {
 
             Text(message.text)
                 .font(.system(size: 16))
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(Color.ink(0.9))
                 .fixedSize(horizontal: false, vertical: true)
 
             if !message.points.isEmpty {

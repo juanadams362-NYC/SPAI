@@ -7,11 +7,12 @@
 //  The light on a panel's edge. Only states that need the user's eye are allowed to move:
 //  with a dozen panels in view, motion that means nothing trains people to ignore motion
 //  that does. So a calm panel has a still, quiet glass edge; when Pip points at a panel
-//  the edge sweeps in bright cyan; a warning sweeps amber; contamination races in rose
-//  with a breathing glow.
+//  the edge sweeps in white light; a warning sweeps amber; contamination races in red
+//  with a breathing glow. With Reduce Motion on, edges hold still and only change color.
 //
 
 import SwiftUI
+import UIKit
 
 enum BorderState {
     /// Nothing to report. A still, quiet edge.
@@ -26,18 +27,18 @@ enum BorderState {
     /// The bright segment that sweeps around the edge.
     var sweepColors: [Color] {
         switch self {
-        case .normal:    return [SPAIColor.primaryBright, SPAIColor.secondary]
-        case .attention: return [Color.white, SPAIColor.primaryBright]
-        case .warning:   return [Color(hex: 0xFDE68A), SPAIColor.warning]
-        case .critical:  return [Color(hex: 0xFECDD3), SPAIColor.critical]
+        case .normal:    return [SPAIColor.hairlineStrong, SPAIColor.hairline]
+        case .attention: return [SPAIColor.primaryBright.opacity(0.6), SPAIColor.primaryBright]
+        case .warning:   return [SPAIColor.warning.opacity(0.6), SPAIColor.warning]
+        case .critical:  return [SPAIColor.critical.opacity(0.6), SPAIColor.critical]
         }
     }
 
     /// The resting edge between sweeps.
     var restColor: Color {
         switch self {
-        case .normal:    return Color.white.opacity(0.12)
-        case .attention: return SPAIColor.primaryBright.opacity(0.55)
+        case .normal:    return SPAIColor.hairline
+        case .attention: return SPAIColor.primary.opacity(0.5)
         case .warning:   return SPAIColor.warning.opacity(0.45)
         case .critical:  return SPAIColor.critical.opacity(0.6)
         }
@@ -46,7 +47,7 @@ enum BorderState {
     var glowColor: Color {
         switch self {
         case .normal:    return .clear
-        case .attention: return SPAIColor.primaryBright
+        case .attention: return Color.white.opacity(0.5)
         case .warning:   return SPAIColor.warning
         case .critical:  return SPAIColor.critical
         }
@@ -116,19 +117,19 @@ private struct LEDRing: View {
                 }
                 .mask { shape.strokeBorder(lineWidth: lineWidth) }
             } else {
-                // Still glass edge: light catching the top-leading corner.
+                // Still glass edge: a hairline, brighter where light catches the top.
                 shape.strokeBorder(
                     LinearGradient(
-                        colors: [SPAIColor.primaryBright.opacity(0.4), Color.white.opacity(0.1), SPAIColor.secondary.opacity(0.3)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
+                        colors: [SPAIColor.hairlineStrong, SPAIColor.hairline],
+                        startPoint: .top, endPoint: .bottom
                     ),
-                    lineWidth: lineWidth
+                    lineWidth: 1
                 )
             }
         }
-        .shadow(color: state.glowColor.opacity(breathing ? 0.75 : 0.3), radius: breathing ? 16 : 8)
+        .shadow(color: state.glowColor.opacity(breathing ? 0.5 : 0.2), radius: breathing ? 12 : 6)
         .onAppear {
-            guard state.isAnimated else { return }
+            guard state.isAnimated, !UIAccessibility.isReduceMotionEnabled else { return }
             withAnimation(.linear(duration: state.secondsPerLoop).repeatForever(autoreverses: false)) {
                 rotation = 360
             }

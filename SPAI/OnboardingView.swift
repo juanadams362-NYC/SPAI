@@ -132,8 +132,8 @@ struct OnboardingView: View {
                                     detail: "Run detection on images or videos from your library"),
                     OnboardingPoint(icon: "iphone", title: "Use your iPhone camera",
                                     detail: "Stream live frames with Continuity Camera on device"),
-                    OnboardingPoint(icon: "slider.horizontal.3", title: "Tune settings",
-                                    detail: "Panel opacity, billboarding and confidence threshold")
+                    OnboardingPoint(icon: "slider.horizontal.3", title: "Make it yours",
+                                    detail: "Panel opacity, panels that face you, and spoken guidance in Settings")
                 ]
             ) {
                 TestLabVisual()
@@ -220,7 +220,7 @@ struct OnboardingView: View {
                     Capsule()
                         .fill(index == page
                               ? AnyShapeStyle(SPAIGradient.brand)
-                              : AnyShapeStyle(Color.white.opacity(index < page ? 0.5 : 0.2)))
+                              : AnyShapeStyle(Color.ink(index < page ? 0.5 : 0.2)))
                         .frame(width: index == page ? 30 : 8, height: 8)
                 }
             }
@@ -298,9 +298,8 @@ private struct FocusLayoutDiagram: View {
                 Circle()
                     .fill(SPAIGradient.brand)
                     .frame(width: 14, height: 14)
-                Text("YOU")
-                    .font(.system(size: 13, weight: .bold))
-                    .tracking(1.2)
+                Text("You")
+                    .font(SPAIFont.caption.weight(.semibold))
                     .foregroundStyle(SPAIColor.textTertiary)
             }
             .offset(y: 172)
@@ -337,18 +336,18 @@ private struct FocusLayoutDiagram: View {
             .foregroundStyle(SPAIColor.primaryBright)
             if height > 60 {
                 VStack(alignment: .leading, spacing: 5) {
-                    Capsule().fill(Color.white.opacity(0.18)).frame(height: 5)
-                    Capsule().fill(Color.white.opacity(0.12)).frame(width: width * 0.5, height: 5)
-                    Capsule().fill(Color.white.opacity(0.12)).frame(width: width * 0.65, height: 5)
+                    Capsule().fill(Color.ink(0.18)).frame(height: 5)
+                    Capsule().fill(Color.ink(0.12)).frame(width: width * 0.5, height: 5)
+                    Capsule().fill(Color.ink(0.12)).frame(width: width * 0.65, height: 5)
                 }
             }
         }
         .padding(10)
         .frame(width: width, height: height, alignment: .topLeading)
-        .background(Color(hex: 0x0B1626).opacity(0.85), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(SPAIColor.ink.opacity(0.85), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(lit ? SPAIColor.primaryBright : Color.white.opacity(0.16), lineWidth: lit ? 2 : 1)
+                .strokeBorder(lit ? SPAIColor.primaryBright : Color.ink(0.16), lineWidth: lit ? 2 : 1)
         }
         .shadow(color: lit ? SPAIColor.primaryBright.opacity(0.55) : .clear, radius: 14)
         .scaleEffect(lit ? 1.05 : 1)
@@ -383,10 +382,10 @@ private struct DetectionDemoVisual: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Color(hex: 0x0B1626).opacity(0.7))
+                .fill(SPAIColor.ink.opacity(0.7))
                 .overlay {
                     GridPattern(spacing: 30)
-                        .stroke(Color.white.opacity(0.05), lineWidth: 1)
+                        .stroke(Color.ink(0.05), lineWidth: 1)
                         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 }
                 .overlay {
@@ -397,7 +396,7 @@ private struct DetectionDemoVisual: View {
             detectionTarget(color: SPAIColor.safe, label: "glove 96%", handTint: SPAIColor.secondary, size: 92)
                 .offset(x: -78, y: 10)
 
-            detectionTarget(color: SPAIColor.critical, label: "hand 91%", handTint: Color.white.opacity(0.85), size: 80)
+            detectionTarget(color: SPAIColor.critical, label: "hand 91%", handTint: Color.ink(0.85), size: 80)
                 .offset(x: 86, y: -18)
 
             ScanBeam(width: 300)
@@ -494,12 +493,12 @@ private struct TestLabVisual: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(
-                        LinearGradient(colors: [Color(hex: 0x1E3A5F), Color(hex: 0x2A1E4F)],
+                        LinearGradient(colors: [Color(hex: 0x3A3A3C), Color(hex: 0x1C1C1E)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing)
                     )
                 Image(systemName: "photo.on.rectangle.angled")
                     .font(.system(size: 44))
-                    .foregroundStyle(Color.white.opacity(0.18))
+                    .foregroundStyle(Color.ink(0.18))
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(SPAIColor.safe, lineWidth: 2)
                     .frame(width: 110, height: 80)

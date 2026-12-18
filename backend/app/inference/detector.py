@@ -63,6 +63,12 @@ def resolve_overlaps(detections: list) -> list:
     return kept
 
 
+# A camera frame is a few megapixels. A small file can still claim enormous
+# dimensions (a "decompression bomb") and take gigabytes to decode, so anything
+# past this is refused before it is decoded.
+MAX_IMAGE_PIXELS = 40_000_000
+
+
 class InvalidImageError(ValueError):
     """The uploaded bytes could not be decoded as an image."""
 
@@ -176,6 +182,9 @@ class Detector:
         # versions hook Image.open with fallbacks that raise their own.
         try:
             image = Image.open(io.BytesIO(image_bytes))
+            width, height = image.size
+            if width * height > MAX_IMAGE_PIXELS:
+                raise InvalidImageError(f"Image is {width}x{height}; the limit is {MAX_IMAGE_PIXELS} pixels")
             image = ImageOps.exif_transpose(image) or image
             image = image.convert("RGB")
         except Exception as e:

@@ -36,7 +36,7 @@ struct WristMenuPanel: View {
                         isOn: appModel.isVisible(PanelID.eventLog)) {
                 appModel.toggleVisibility(PanelID.eventLog)
             }
-            quickButton("Settings", icon: "gearshape.fill", tint: .white,
+            quickButton("Settings", icon: "gearshape.fill", tint: SPAIColor.primary,
                         isOn: appModel.isSettingsWindowOpen) {
                 if appModel.isSettingsWindowOpen {
                     dismissWindow(id: "settings")
@@ -68,7 +68,7 @@ struct WristMenuPanel: View {
                     .foregroundStyle(tint)
                 Text(label)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(SPAIText.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -109,11 +109,7 @@ extension View {
                         in: RoundedRectangle(cornerRadius: SPAIRadius.medium, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: SPAIRadius.medium, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(colors: [SPAIColor.primaryBright.opacity(0.6), Color.white.opacity(0.2), SPAIColor.secondary.opacity(0.5)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1.5
-                    )
+                    .strokeBorder(SPAIColor.hairlineStrong, lineWidth: 1)
             }
     }
 }

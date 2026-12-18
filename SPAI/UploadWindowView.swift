@@ -335,7 +335,7 @@ struct UploadWindowView: View {
             } label: {
                 Image(systemName: "xmark")
             }
-            .buttonStyle(.spaiIcon(tint: .white, size: 40))
+            .buttonStyle(.spaiIcon(tint: SPAIColor.primary, size: 40))
             .accessibilityLabel("Close")
         }
     }
@@ -512,7 +512,7 @@ struct UploadWindowView: View {
                 if let tray = service.trayState?.capitalized {
                     SPAIChip(text: "Tray: \(tray)\(service.instrumentCount.map { " (\($0))" } ?? "")",
                              icon: tray.lowercased() == "loaded" ? "tray.full.fill" : "tray",
-                             tint: tray.lowercased() == "loaded" ? SPAIColor.safe : Color.white.opacity(0.75))
+                             tint: tray.lowercased() == "loaded" ? SPAIColor.safe : Color.ink(0.75))
                 }
             }
             ForEach(service.detections) { det in

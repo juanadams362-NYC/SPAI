@@ -19,8 +19,10 @@ struct SessionReportPanel: View {
 
     private var result: CompetencyResult? { appModel.lastResult }
 
+    /// Fixed when the run ended. Working it out from the clock on every
+    /// redraw made a finished run's time keep growing on screen.
     private var duration: String {
-        let seconds = Int(Date().timeIntervalSince(appModel.sessionStart))
+        let seconds = appModel.lastRunDuration
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 
@@ -43,7 +45,17 @@ struct SessionReportPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SPAISpacing.m) {
             header
+
+            if !appModel.lastComparison.isEmpty {
+                comparison
+            }
+
             divider
+
+            if !appModel.lastStationTimes.isEmpty {
+                timeBreakdown
+                divider
+            }
 
             if let result {
                 if result.deductions.isEmpty {
@@ -159,7 +171,7 @@ struct SessionReportPanel: View {
             if let result {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text("\(result.score)")
-                        .font(.system(size: 54, weight: .heavy, design: .rounded))
+                        .font(.system(size: 54, weight: .heavy))
                         .monospacedDigit()
                         .foregroundStyle(verdictColor)
                         .shadow(color: verdictColor.opacity(0.45), radius: 12)
@@ -167,6 +179,59 @@ struct SessionReportPanel: View {
                         .spaiEyebrow(SPAIText.tertiary)
                 }
                 .accessibilityHidden(true)
+            }
+        }
+    }
+
+    // MARK: - Against their own runs
+
+    /// "New personal best", "Up 10 points on your last run". Measured
+    /// against the student's own earlier runs, never a classmate's.
+    private var comparison: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(appModel.lastComparison, id: \.self) { line in
+                Label(line, systemImage: line.hasPrefix("New personal best") ? "trophy.fill"
+                      : line.hasPrefix("Down") || line.contains("slower") ? "arrow.down.right"
+                      : line.hasPrefix("First run") ? "flag.fill" : "arrow.up.right")
+                    .font(SPAIFont.label)
+                    .foregroundStyle(line.hasPrefix("New personal best") ? SPAIColor.safe : SPAIText.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: - Where the time went
+
+    /// One bar per station, longest highlighted. Shows at a glance which
+    /// station to practise, without reading a table.
+    private var timeBreakdown: some View {
+        let times = appModel.lastStationTimes
+        let longest = max(times.map(\.seconds).max() ?? 1, 1)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Where your time went").spaiEyebrow()
+            ForEach(times) { time in
+                let isLongest = time.seconds == longest && times.count > 1
+                HStack(spacing: 10) {
+                    Text(time.step.title)
+                        .font(SPAIFont.caption)
+                        .foregroundStyle(isLongest ? SPAIText.primary : SPAIText.secondary)
+                        .frame(width: 118, alignment: .leading)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    GeometryReader { proxy in
+                        Capsule()
+                            .fill(isLongest ? AnyShapeStyle(SPAIGradient.brand) : AnyShapeStyle(Color.ink(0.22)))
+                            .frame(width: max(6, proxy.size.width * CGFloat(time.seconds) / CGFloat(longest)))
+                    }
+                    .frame(height: 8)
+                    Text(RunInsights.duration(time.seconds))
+                        .font(SPAIFont.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(SPAIText.secondary)
+                        .frame(width: 58, alignment: .trailing)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(time.step.title): \(RunInsights.duration(time.seconds))\(isLongest ? ", the longest" : "")")
             }
         }
     }

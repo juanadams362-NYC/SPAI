@@ -70,7 +70,7 @@ struct GuidedStepPanel: View {
             Text(step.instruction)
                 .font(SPAIFont.instruction)
                 .lineSpacing(3)
-                .foregroundStyle(.white)
+                .foregroundStyle(SPAIText.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
             // Trainees are learning why as well as what.
@@ -154,7 +154,7 @@ struct GuidedStepPanel: View {
                     Capsule()
                         .fill(index < guidedIndex ? AnyShapeStyle(SPAIColor.safe)
                               : index == guidedIndex ? AnyShapeStyle(SPAIGradient.brand)
-                              : AnyShapeStyle(Color.white.opacity(0.25)))
+                              : AnyShapeStyle(Color.ink(0.25)))
                         .frame(width: index == guidedIndex ? 22 : 8, height: 8)
                 }
             }
@@ -182,7 +182,7 @@ struct GuidedStepPanel: View {
                                          : row.isMissing ? SPAIText.tertiary : SPAIColor.warning)
                     Text(row.name)
                         .font(SPAIFont.label)
-                        .foregroundStyle(row.isMatched ? .white : SPAIText.secondary)
+                        .foregroundStyle(row.isMatched ? SPAIText.primary : SPAIText.secondary)
                     Spacer()
                     Text("\(row.seen) of \(row.expected)")
                         .font(SPAIFont.value)
@@ -226,7 +226,7 @@ struct GuidedStepPanel: View {
                         ForEach(0..<requiredVerifiedSamples, id: \.self) { index in
                             Capsule()
                                 .fill(index < consecutiveVerifiedSamples || satisfied
-                                      ? SPAIColor.safe : Color.white.opacity(0.2))
+                                      ? SPAIColor.safe : Color.ink(0.2))
                                 .frame(width: 14, height: 5)
                         }
                     }

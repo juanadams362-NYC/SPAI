@@ -60,7 +60,7 @@ struct InteractiveLogo: View {
                 .clipShape(Circle())
                 .overlay {
                     Circle()
-                        .strokeBorder(verified ? SPAIColor.safe : Color.white.opacity(0.2),
+                        .strokeBorder(verified ? SPAIColor.safe : Color.ink(0.2),
                                       lineWidth: verified ? 3 : 1)
                 }
                 .shadow(color: (verified ? SPAIColor.safe : SPAIColor.primary).opacity(0.4),

@@ -100,7 +100,11 @@ final class DetectionServiceTests: XCTestCase {
 
     func testPPEFailsWhenHandAlsoShowing() {
         let service = DetectionService()
-        service.detections = [detection("glove"), detection("hand")]
+        // Two separate hands: overlapping glove and hand boxes are now
+        // merged into one hand (a tie goes to the glove), so the bare hand
+        // needs a place of its own.
+        let bare = BackendDetection(classId: 0, className: "hand", confidence: 0.9, box: [50, 50, 60, 60])
+        service.detections = [detection("glove"), bare]
         service.hasResult = true
 
         XCTAssertFalse(service.ppePassing)

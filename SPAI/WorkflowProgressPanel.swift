@@ -118,12 +118,11 @@ struct WorkflowProgressPanel: View {
                         }
                         .buttonStyle(.spai(.tinted(SPAIColor.warning)))
                     }
-                    Button {
-                        appModel.completeStep()
-                    } label: {
-                        Label("Complete Step", systemImage: "checkmark")
-                    }
-                    .buttonStyle(.spai(.success))
+                    // No "Complete Step" here. It skipped every guided step
+                    // and camera check, including the glove check, and the
+                    // record showed a clean station. A station now finishes
+                    // only from the guided panel, which either confirms each
+                    // step or records that it was confirmed by hand.
                 }
             }
         }
@@ -222,7 +221,7 @@ struct WorkflowProgressPanel: View {
                             .foregroundStyle(SPAIColor.onFill)
                     } else {
                         Text("\(step.rawValue + 1)")
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(SPAIColor.textTertiary)
                     }
                 }
@@ -249,7 +248,7 @@ struct WorkflowProgressPanel: View {
     }
 
     private func nodeStroke(isCurrent: Bool, isComplete: Bool) -> Color {
-        if isComplete || isCurrent { return Color.white.opacity(0.45) }
+        if isComplete || isCurrent { return Color.ink(0.45) }
         return SPAIColor.hairlineStrong
     }
 
@@ -272,7 +271,7 @@ struct WorkflowProgressPanel: View {
                                                 startPoint: .leading, endPoint: .trailing))
         }
         if done { return AnyShapeStyle(SPAIColor.safe) }
-        return AnyShapeStyle(Color.white.opacity(0.12))
+        return AnyShapeStyle(Color.ink(0.12))
     }
 }
 
