@@ -69,9 +69,35 @@ class RateLimiter:
 login_limiter = RateLimiter(limit=8, window=300)      # per email and per address
 pairing_limiter = RateLimiter(limit=10, window=300)   # per address
 pin_limiter = RateLimiter(limit=20, window=300)       # per headset, on top of the per-learner lockout
+ask_limiter = RateLimiter(limit=30, window=300)       # per headset: each question is a paid AI call
+
+ALL_LIMITERS = (login_limiter, pairing_limiter, pin_limiter, ask_limiter)
+
+
+def _proxy_hops() -> int:
+    """How many proxies sit in front of this server and append to
+    X-Forwarded-For. 1 on Render, Fly, Railway and most managed hosts; 0 when
+    uvicorn is reached directly."""
+    raw = os.getenv("SPAI_PROXY_HOPS", "1").strip()
+    return int(raw) if raw.isdigit() else 1
 
 
 def client_address(request: Request) -> str:
+    """The caller's real address, for per-address rate limits.
+
+    Uvicorn runs with --forwarded-allow-ips='*' so that sign-in cookies get
+    the Secure flag behind the host's HTTPS proxy. With that setting it takes
+    the *leftmost* X-Forwarded-For entry as the client, and the leftmost entry
+    is whatever the caller typed: anyone could claim a fresh address on every
+    request and never hit a limit. Each trusted proxy appends the address it
+    saw, so the real one is the entry `hops` places from the right.
+    """
+    hops = _proxy_hops()
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if hops and forwarded:
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if parts:
+            return parts[-hops] if len(parts) >= hops else parts[0]
     return request.client.host if request.client else "unknown"
 
 

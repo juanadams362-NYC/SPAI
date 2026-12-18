@@ -8,10 +8,11 @@ everything it returns or accepts is limited to that headset's school.
 from __future__ import annotations
 
 import os
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app import protocol, security
 from app.logging_config import get_logger
@@ -100,11 +101,33 @@ def get_protocol(device: dict = Device) -> dict:
 
 # ---- Runs --------------------------------------------------------------------
 
+def utc_stamp(value: str) -> str:
+    """One timestamp format for every stored run: `2026-12-18T06:02:40Z`.
+
+    The headset already sends this. Holding the server to it matters because
+    retention and run ordering compare these as text: a run stamped with
+    another offset or with fractional seconds would sort wrongly and could
+    escape the retention purge.
+    """
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("must be an ISO-8601 date and time, like 2026-12-18T06:02:40Z") from None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 class EventIn(BaseModel):
     at: str = Field(..., max_length=40)
     kind: str = Field(..., max_length=40)
     station: Optional[str] = Field(default=None, max_length=40)
     message: str = Field(default="", max_length=300)
+
+    @field_validator("at")
+    @classmethod
+    def _normalize_at(cls, v: str) -> str:
+        return utc_stamp(v)
 
 
 class SessionIn(BaseModel):
@@ -131,6 +154,11 @@ class SessionIn(BaseModel):
     app_version: str = Field(default="", max_length=30)
     detection_mode: str = Field(default="", max_length=30)
 
+    @field_validator("started_at", "ended_at")
+    @classmethod
+    def _normalize_times(cls, v: str) -> str:
+        return utc_stamp(v)
+
 
 @router.put("/sessions/{session_id}")
 def upload_session(session_id: str, body: SessionIn, device: dict = Device) -> dict:
@@ -146,6 +174,10 @@ def upload_session(session_id: str, body: SessionIn, device: dict = Device) -> d
 
     identity = "verified"
     if body.pin is not None:
+        # Same per-headset budget as the sign-in PIN check, so uploads can't
+        # be used as a second, unthrottled way to guess a PIN.
+        if not security.pin_limiter.hit(device["id"]):
+            raise HTTPException(status_code=429, detail="Too many PIN attempts from this headset. Wait a few minutes.")
         check = store.verify_pin(org_id, body.learner_id, body.pin)
         if check.get("reason") == "unknown":
             raise HTTPException(status_code=404, detail="That learner is no longer on this school's roster.")
