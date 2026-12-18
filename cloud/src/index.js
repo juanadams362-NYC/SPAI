@@ -12,7 +12,7 @@
 // instructor (HttpOnly cookie), or the operator (X-SPAI-Operator). There is
 // no "open" mode: every route that touches a school's data checks one.
 
-import { Store, StoreError, LOGIN_TTL } from './db.js';
+import { Store, StoreError, LOGIN_TTL, signoffView } from './db.js';
 import * as sec from './security.js';
 import * as protocol from './protocol.js';
 import * as instruments from './instruments.js';
@@ -536,7 +536,35 @@ route('GET', `${API}/learners/:id`, async (ctx) => {
   const learner = await learnerOr404(ctx, who, ctx.params.id);
   const sessions = await ctx.store.listSessions(who.org_id, learner.id);
   const assessedOldestFirst = sessions.filter((s) => s.mode === 'assessed').reverse();
-  return json({ learner, sessions, skills: scoring.stationSkills(assessedOldestFirst) });
+  const signed = Object.fromEntries((await ctx.store.listSignoffs(who.org_id, learner.id)).map((so) => [so.station, so]));
+  const skills = scoring.stationSkills(assessedOldestFirst).map((k) => ({ ...k, signoff: signoffView(signed[k.station]) }));
+  return json({ learner, sessions, skills });
+});
+
+// A teacher's sign-off at one station. Any teacher or admin can give or take
+// one back; the skill level at the time is kept beside it, so a sign-off
+// given before the data agreed is visible as such.
+route('PUT', `${API}/learners/:id/signoffs/:station`, async (ctx) => {
+  const who = await currentInstructor(ctx);
+  const learner = await learnerOr404(ctx, who, ctx.params.id);
+  const station = ctx.params.station;
+  if (!scoring.STATIONS.includes(station)) fail(404, 'No such station.');
+  const b = V.obj(await readJson(ctx.request));
+  const note = V.str(b, 'note', { max: 300, required: false, def: '' });
+  const runs = (await ctx.store.listSessions(who.org_id, learner.id)).filter((s) => s.mode === 'assessed').reverse();
+  const level = scoring.stationSkills(runs).find((k) => k.station === station).level;
+  await ctx.store.signOff(who.org_id, learner.id, station, who, note, level);
+  await audit(ctx, who, 'signed off a station', `${learner.name}: ${scoring.STATION_TITLES[station]}`);
+  return json({ signed: true, level_at_signoff: level });
+});
+
+route('DELETE', `${API}/learners/:id/signoffs/:station`, async (ctx) => {
+  const who = await currentInstructor(ctx);
+  const learner = await learnerOr404(ctx, who, ctx.params.id);
+  if (!scoring.STATIONS.includes(ctx.params.station)) fail(404, 'No such station.');
+  const removed = await ctx.store.removeSignoff(who.org_id, learner.id, ctx.params.station);
+  if (removed) await audit(ctx, who, 'removed a sign-off', `${learner.name}: ${scoring.STATION_TITLES[ctx.params.station]}`);
+  return json({ removed: removed > 0 });
 });
 
 route('POST', `${API}/learners/:id/reset-pin`, async (ctx) => {
@@ -559,8 +587,9 @@ route('GET', `${API}/learners/:id/export`, async (ctx) => {
   const who = await currentInstructor(ctx, { allowEnded: true });
   const learner = await learnerOr404(ctx, who, ctx.params.id);
   const sessions = await ctx.store.learnerRecord(who.org_id, learner.id);
+  const signoffs = (await ctx.store.listSignoffs(who.org_id, learner.id)).map((so) => ({ station: so.station, ...signoffView(so) }));
   await audit(ctx, who, "exported a learner's record", learner.name);
-  return new Response(JSON.stringify({ learner, sessions }, null, 2), {
+  return new Response(JSON.stringify({ learner, sessions, signoffs }, null, 2), {
     headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="spai-learner-${learner.id}.json"` },
   });
 });
@@ -607,11 +636,13 @@ route('GET', `${API}/gradebook.csv`, async (ctx) => {
   const who = await currentInstructor(ctx, { allowEnded: true });
   const o = await ctx.store.overview(who.org_id);
   const header = ['learner', 'cohort', 'competent', 'assessed_runs', 'completed_runs', 'first_score', 'latest_score',
-    'best_score', 'average_score', 'stations_mastered', ...scoring.STATIONS.map((k) => `skill_${k}`), 'last_run', 'learner_id'];
+    'best_score', 'average_score', 'stations_mastered', 'stations_signed_off', ...scoring.STATIONS.map((k) => `skill_${k}`),
+    ...scoring.STATIONS.map((k) => `signed_off_${k}`), 'last_run', 'learner_id'];
   const rows = o.roster.filter((r) => !r.is_demo).map((r) => [
     safeCell(r.name), safeCell(r.cohort || ''), r.competent ? 'yes' : 'no', r.runs, r.completed_runs,
     r.first_score ?? '', r.latest_score ?? '', r.best_score ?? '', r.average_score ?? '',
-    r.skills.filter((k) => k.level === 'mastered').length, ...r.skills.map((k) => k.label), r.last_run_at || '', r.id,
+    r.skills.filter((k) => k.level === 'mastered').length, r.signed_off, ...r.skills.map((k) => k.label),
+    ...r.skills.map((k) => (k.signoff ? `${safeCell(k.signoff.by)} ${k.signoff.at.slice(0, 10)}` : '')), r.last_run_at || '', r.id,
   ]);
   await audit(ctx, who, 'exported the gradebook as CSV');
   const text = [header, ...rows].map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';

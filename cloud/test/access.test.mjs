@@ -109,5 +109,30 @@ test('skills, the setup checklist and the gradebook', async () => {
 
   const csv = (await s.admin.get('/instructor/api/gradebook.csv')).text.trim().split('\r\n');
   assert.match(csv[0], /^learner,cohort,competent,assessed_runs/);
-  assert.match(csv[1], /^Sam Rivera,Fall A,yes,3,3,95,100,100,98,5,Mastered/);
+  assert.match(csv[1], /^Sam Rivera,Fall A,yes,3,3,95,100,100,98,5,0,Mastered/);
+});
+
+test('a teacher signs a station off, it shows everywhere, and can be taken back', async () => {
+  const s = await School.create();
+  const learner = await s.addLearner('Lee Park');
+  const base = `/instructor/api/learners/${learner.id}/signoffs`;
+  assert.equal((await s.admin.put(`${base}/kitchen`, {})).status, 404);
+  const r = await s.admin.put(`${base}/inspection`, { note: 'Seen on the bench' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.level_at_signoff, 'not_yet');
+
+  const detail = (await s.admin.get(`/instructor/api/learners/${learner.id}`)).json;
+  const so = detail.skills.find((k) => k.station === 'inspection').signoff;
+  assert.equal(so.note, 'Seen on the bench');
+  assert.match(so.by, /^Admin /);
+  const row = (await s.admin.get('/instructor/api/overview')).json.roster.find((x) => x.id === learner.id);
+  assert.equal(row.signed_off, 1);
+  assert.match((await s.admin.get('/instructor/api/gradebook.csv')).text, /Lee Park,Fall A,no,0,0,,,,,0,1,/);
+  assert.equal((await s.admin.get(`/instructor/api/learners/${learner.id}/export`)).json.signoffs[0].station, 'inspection');
+
+  assert.equal((await s.admin.delete(`${base}/inspection`)).json.removed, true);
+  assert.equal((await s.admin.get('/instructor/api/overview')).json.roster.find((x) => x.id === learner.id).signed_off, 0);
+  // Deleting the learner takes their sign-offs too.
+  await s.admin.put(`${base}/packaging`, {});
+  assert.equal((await s.admin.delete(`/instructor/api/learners/${learner.id}`)).status, 200);
 });

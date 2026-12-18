@@ -176,7 +176,11 @@ table.skills td.c, table.skills th.c { text-align: center; }
 .legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; color: var(--stone); margin: 0 0 16px; }
 .legend span { display: inline-flex; align-items: center; gap: 8px; }
 .skillrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.skillrow .st .s { display: flex; align-items: center; gap: 8px; }
+.skillrow .st .s { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.skillrow .st .s.signed { color: var(--good); margin-top: 10px; display: block; }
+.linkbtn { background: none; border: 0; padding: 0; margin-top: 8px; font: 500 11px var(--f-mono); letter-spacing: .06em; color: var(--ash); text-decoration: underline; cursor: pointer; }
+@media print { .linkbtn, [data-sign] { display: none !important; } }
+table.skills .so { display: block; font: 500 10px/1 var(--f-mono); color: var(--good); margin-top: 4px; letter-spacing: .08em; }
 
 /* Admin's first-run checklist. */
 .setup { display: grid; gap: 0; margin-top: 8px; }
@@ -337,8 +341,8 @@ async function viewClass() {
 
   const stationTitles = (o.station_trouble || []).map(s => s.title);
   const skillRows = o.roster.filter(r => r.runs).map(r => `<tr class="link" data-id="${esc(r.id)}" tabindex="0"><td class="name">${esc(r.name)}<small>${esc(r.cohort || 'No cohort')}</small></td>
-      ${(r.skills || []).map(k => `<td class="c">${dot(k.level, k.title)}</td>`).join('')}
-      <td class="num">${(r.skills || []).filter(k => k.level === 'mastered').length} / 5</td></tr>`).join('');
+      ${(r.skills || []).map(k => `<td class="c">${dot(k.level, k.title)}${k.signoff ? '<span class="so" title="Signed off">✓ SIGNED</span>' : ''}</td>`).join('')}
+      <td class="num">${(r.skills || []).filter(k => k.level === 'mastered').length} / 5${r.signed_off ? `<small class="muted" style="display:block;font-size:12px">${r.signed_off} signed</small>` : ''}</td></tr>`).join('');
 
   main.innerHTML = `${renewalBanner()}${checklist}${banners.join('')}
     <section><p class="eyebrow">${esc(status.organization.name)}</p>
@@ -405,11 +409,41 @@ async function viewLearner(id) {
       <div class="stat"><div class="n">${done.length > 1 ? `${done.at(-1).score - done[0].score >= 0 ? '+' : ''}${done.at(-1).score - done[0].score}` : '—'}</div><div class="l">${done.length > 1 ? `Since first run (${done[0].score} → ${done.at(-1).score}), ${when(done[0].started_at)} to ${when(done.at(-1).started_at)}` : 'Progress, after two completed runs'}</div></div>
       <div class="stat"><div class="n">${spark(assessed.map(s => s.score).reverse())}</div><div class="l">Score, oldest to newest</div></div>
     </div></section>
-    ${skills && skills.some(k => k.attempts) ? `<section><h2>Skills</h2>${LEGEND}<div class="skillrow">${skills.map(k => `<div class="st"><div class="k">${STATION_NUM[k.station] || ''}</div><div class="t">${esc(k.title)}</div>
-        <div class="s">${dot(k.level)} ${SKILL_LABEL[k.level]}${k.attempts ? ` · ${k.attempts} tr${k.attempts === 1 ? 'y' : 'ies'}` : ''}</div></div>`).join('')}</div></section>` : ''}
+    ${skills ? `<section><h2>Skills and sign-off</h2>
+      <p class="lede" style="margin:-6px 0 16px;font-size:15px">The dot is what the runs show. Sign-off is your call: sign a station off when you've seen ${esc(learner.name.split(' ')[0])} do it right.</p>
+      ${LEGEND}<div class="skillrow">${skills.map(k => `<div class="st ${k.signoff ? 'clean' : ''}"><div class="k">${STATION_NUM[k.station] || ''}</div><div class="t">${esc(k.title)}</div>
+        <div class="s">${dot(k.level)} ${SKILL_LABEL[k.level]}${k.attempts ? ` · ${k.attempts} tr${k.attempts === 1 ? 'y' : 'ies'}` : ''}</div>
+        ${k.signoff
+          ? `<div class="s signed">✓ Signed off by ${esc(k.signoff.by)}, ${when(k.signoff.at)}${k.signoff.level_at_signoff !== 'mastered' ? ` <span class="flag">(runs showed ${esc(SKILL_LABEL[k.signoff.level_at_signoff].toLowerCase())})</span>` : ''}</div>
+             ${k.signoff.note ? `<div class="s muted">“${esc(k.signoff.note)}”</div>` : ''}
+             <button class="linkbtn" data-unsign="${esc(k.station)}">Remove sign-off</button>`
+          : `<button class="btn" style="margin-top:10px;min-height:34px;padding:8px 12px" data-sign="${esc(k.station)}" data-level="${esc(k.level)}">Sign off</button>`}
+      </div>`).join('')}</div><p class="msg" id="signmsg" role="status"></p></section>` : ''}
     <section><h2>Runs</h2>${sessions.length ? `<div class="tablewrap"><table><thead><tr><th>When</th><th>Result</th><th class="num">Score</th><th class="num">Stations</th><th class="num">Contamination</th><th class="num">Time</th></tr></thead><tbody>${rows}</tbody></table></div>`
       : '<div class="card empty">No runs yet. They appear here as soon as this learner finishes an assessed run on a headset.</div>'}</section>`;
   main.querySelectorAll('tr.link').forEach(tr => { const go = () => location.hash = 'run/' + tr.dataset.id; tr.onclick = go; tr.onkeydown = e => e.key === 'Enter' && go(); });
+  // Sign-off: one press. Signing off ahead of the data asks for a short note,
+  // so the record says why.
+  main.querySelectorAll('[data-sign]').forEach(b => b.onclick = async () => {
+    let note = '';
+    if (b.dataset.level !== 'mastered') {
+      const box = document.createElement('div');
+      box.innerHTML = `<div class="field" style="margin-top:10px"><label>Why sign off now? (runs show ${esc(SKILL_LABEL[b.dataset.level].toLowerCase())})</label><input type="text" maxlength="300" placeholder="Seen in person on the lab bench"></div><button class="btn solid">Sign off</button>`;
+      b.replaceWith(box);
+      box.querySelector('input').focus();
+      box.querySelector('button').onclick = async () => { await sign(b.dataset.sign, box.querySelector('input').value); };
+      return;
+    }
+    await sign(b.dataset.sign, note);
+  });
+  const sign = async (station, note) => {
+    try { await api(`/instructor/api/learners/${encodeURIComponent(id)}/signoffs/${station}`, { method: 'PUT', body: JSON.stringify({ note }) }); render(); }
+    catch (err) { msg($('#signmsg'), err.message); }
+  };
+  main.querySelectorAll('[data-unsign]').forEach(b => b.onclick = async () => {
+    try { await api(`/instructor/api/learners/${encodeURIComponent(id)}/signoffs/${b.dataset.unsign}`, { method: 'DELETE' }); render(); }
+    catch (err) { msg($('#signmsg'), err.message); }
+  });
   $('#pin').onclick = async () => {
     const r = await api(`/instructor/api/learners/${encodeURIComponent(id)}/reset-pin`, { method: 'POST' });
     main.innerHTML = pinSheet([{ ...r.learner, pin: r.pin }], `New PIN for ${r.learner.name}`); window.scrollTo(0, 0);
