@@ -195,4 +195,20 @@ final class VoiceAgentTests: XCTestCase {
         XCTAssertTrue(debouncer.ingest(bareHandSeen: false))
         XCTAssertFalse(debouncer.ingest(bareHandSeen: false))
     }
+
+    // MARK: Training photos
+
+    func testOnlyFramesTheModelHesitatedOnAreKept() {
+        let unsure = box("Operating Scissors", 0.45, [0, 0, 50, 50])
+        let sure = box("Operating Scissors", 0.92, [0, 0, 50, 50])
+        let noise = box("Operating Scissors", 0.10, [0, 0, 50, 50])
+        let glove = box("glove", 0.40, [0, 0, 50, 50])
+        XCTAssertTrue(TrainingCapture.isUnclear([unsure], identified: nil))
+        XCTAssertFalse(TrainingCapture.isUnclear([sure], identified: nil))
+        XCTAssertFalse(TrainingCapture.isUnclear([noise], identified: nil))
+        XCTAssertFalse(TrainingCapture.isUnclear([glove], identified: nil))
+        let unnamed = IdentifiedInstrument(key: InstrumentCatalog.genericLabel, name: "Instrument", confidence: 0.7,
+                                           held: true, certain: false, info: nil)
+        XCTAssertTrue(TrainingCapture.isUnclear([sure], identified: unnamed))
+    }
 }

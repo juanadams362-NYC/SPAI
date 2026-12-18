@@ -52,6 +52,9 @@ final class DetectionService {
     private(set) var bareHandConfirmed = false
     private var bareHands = BareHandDebouncer()
 
+    /// The frame being checked, so an unclear one can be kept for training.
+    @ObservationIgnored private var frameInProgress: (image: UIImage, station: String?)?
+
     /// When the last camera frame arrived, from any source. Lets the UI
     /// tell "no camera" apart from "camera running, nothing in view".
     private(set) var lastFrameAt: Date?
@@ -195,7 +198,11 @@ final class DetectionService {
     func detect(image: UIImage, step: SterileStep?, preferOnDevice: Bool = false) async {
         guard !isLoading else { return }
         isLoading = true
-        defer { isLoading = false }
+        frameInProgress = (image, step?.backendName)
+        defer {
+            isLoading = false
+            frameInProgress = nil
+        }
         lastFrameAt = Date()
 
         // Private mode: frames stay on the headset whenever the on-device
@@ -301,6 +308,11 @@ final class DetectionService {
         let confirmed = bareHands.ingest(bareHandSeen: Self.resolveHands(newDetections).bare > 0)
         if confirmed != bareHandConfirmed { bareHandConfirmed = confirmed }
         updateIdentification()
+        if let frame = frameInProgress {
+            TrainingCapture.shared.consider(image: frame.image, detections: newDetections,
+                                            identified: InstrumentIdentifier.identify(in: newDetections),
+                                            station: frame.station)
+        }
         updateInstrumentCounts()
     }
 
