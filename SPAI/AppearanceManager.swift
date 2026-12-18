@@ -40,12 +40,30 @@ enum SPAIAppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// How much the glass is tinted, like the Clear / Tinted choice on Apple's own
+/// platforms. Clear lets more of the room through; Tinted is steadier to read.
+enum SPAIGlassStyle: String, CaseIterable, Identifiable {
+    case clear, tinted
+
+    var id: String { rawValue }
+    var title: String { self == .clear ? "Clear" : "Tinted" }
+
+    /// Multiplier on the panel tint.
+    var tintScale: Double { self == .clear ? 0.55 : 1 }
+}
+
 @MainActor
 @Observable
 final class AppearanceManager {
     static let shared = AppearanceManager()
 
     private static let modeKey = "spaiAppearanceMode"
+    private static let glassKey = "spaiGlassStyle"
+
+    /// Clear or tinted glass, chosen in Settings.
+    var glassStyle: SPAIGlassStyle {
+        didSet { UserDefaults.standard.set(glassStyle.rawValue, forKey: Self.glassKey) }
+    }
 
     /// The user's choice in Settings.
     var mode: SPAIAppearanceMode {
@@ -68,6 +86,8 @@ final class AppearanceManager {
     private init() {
         let stored = UserDefaults.standard.string(forKey: Self.modeKey)
         mode = stored.flatMap(SPAIAppearanceMode.init(rawValue:)) ?? .automatic
+        glassStyle = UserDefaults.standard.string(forKey: Self.glassKey)
+            .flatMap(SPAIGlassStyle.init(rawValue:)) ?? .tinted
     }
 
     /// The scheme every SPAI panel and window renders in.
@@ -153,6 +173,22 @@ struct AppearanceSettingsSection: View {
             }
             .pickerStyle(.segmented)
             Text(appearance.mode.detail)
+                .font(SPAIFont.caption)
+                .foregroundStyle(SPAIText.secondary)
+
+            Text("Glass")
+                .font(SPAIFont.label)
+                .foregroundStyle(SPAIText.primary)
+                .padding(.top, SPAISpacing.s)
+            Picker("Glass", selection: $appearance.glassStyle) {
+                ForEach(SPAIGlassStyle.allCases) { style in
+                    Text(style.title).tag(style)
+                }
+            }
+            .pickerStyle(.segmented)
+            Text(appearance.glassStyle == .clear
+                 ? "Panels let more of the room show through"
+                 : "Panels are darker or lighter for steadier reading")
                 .font(SPAIFont.caption)
                 .foregroundStyle(SPAIText.secondary)
         }

@@ -6,35 +6,39 @@
 <script>try{var t=localStorage.getItem("spai-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>SPAI · Instructor</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Cstyle%3Epath%7Bstroke:%230b0a09%7Drect%7Bfill:%230b0a09%7D@media (prefers-color-scheme:dark)%7Bpath%7Bstroke:%23f2efe9%7Drect%7Bfill:%23f2efe9%7D%7D%3C/style%3E%3Cg fill=%27none%27 stroke-width=%273.5%27 stroke-linecap=%27square%27%3E%3Cpath d=%27M6 18V6h12M46 6h12v12M58 46v12H46M18 58H6V46%27/%3E%3Cpath d=%27M19 47l13-28 13 28%27/%3E%3C/g%3E%3Crect x=%2729.5%27 y=%2736%27 width=%275%27 height=%275%27/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Same ink-and-paper system as the marketing site, so the product an
-   instructor signs in to looks like the one they were shown. */
+/* Graphite: the same neutral system as the SPAI headset app. Black, white and
+   greys carry the brand; green, amber and red appear only when they mean pass,
+   check or stop. Auto follows the computer's light/dark setting; the header
+   button remembers a choice. Every text color clears WCAG AA in both themes.
+   New sections: use the short aliases (--bg, --surface, --text, --text-2,
+   --accent, --ok, --warn, --bad). */
 :root {
-  --ink: #0b0a09; --ink-2: #151310; --ink-3: #1e1b18;
-  --paper: #f2efe9; --stone: #bdb7ad; --ash: #8a847b;
-  --line: rgba(242, 239, 233, .14); --line-strong: rgba(242, 239, 233, .32);
-  --good: #7fd3a4; --warn: #e8b458; --bad: #ef7d6f; --idle: #8a847b;
-  --f-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
-  --f-body: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
-  --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --ink: #000000; --ink-2: #1c1c1e; --ink-3: #2c2c2e;
+  --paper: #f5f5f7; --stone: #c7c7cc; --ash: #a1a1a6;
+  --line: rgba(255, 255, 255, .12); --line-strong: rgba(255, 255, 255, .26);
+  --good: #30d158; --warn: #ffd60a; --bad: #ff453a; --idle: #8e8e93;
+  --f-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+  --f-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --f-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --bg: var(--ink); --surface: var(--ink-2); --text: var(--paper); --text-2: var(--stone);
+  --accent: var(--paper); --ok: var(--good);
   color-scheme: dark;
 }
-/* Light theme: Auto follows the device; the header button remembers a choice. */
+/* Light theme */
 :root[data-theme="light"] {
-  --ink: #f4f1eb; --ink-2: #ebe6de; --ink-3: #e0dad0;
-  --paper: #14120f; --stone: #4d4841; --ash: #77716a;
-  --line: rgba(20, 18, 15, .12); --line-strong: rgba(20, 18, 15, .3);
-  --good: #23784a; --warn: #8f5a00; --bad: #b3392a; --idle: #77716a;
+  --ink: #f5f5f7; --ink-2: #ffffff; --ink-3: #e5e5ea;
+  --paper: #1d1d1f; --stone: #48484a; --ash: #6e6e73;
+  --line: rgba(0, 0, 0, .09); --line-strong: rgba(0, 0, 0, .2);
+  --good: #248a3d; --warn: #a05a00; --bad: #d70015; --idle: #6e6e73;
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-  --ink: #f4f1eb; --ink-2: #ebe6de; --ink-3: #e0dad0;
-  --paper: #14120f; --stone: #4d4841; --ash: #77716a;
-  --line: rgba(20, 18, 15, .12); --line-strong: rgba(20, 18, 15, .3);
-  --good: #23784a; --warn: #8f5a00; --bad: #b3392a; --idle: #77716a;
+  --ink: #f5f5f7; --ink-2: #ffffff; --ink-3: #e5e5ea;
+  --paper: #1d1d1f; --stone: #48484a; --ash: #6e6e73;
+  --line: rgba(0, 0, 0, .09); --line-strong: rgba(0, 0, 0, .2);
+  --good: #248a3d; --warn: #a05a00; --bad: #d70015; --idle: #6e6e73;
   color-scheme: light;
   }
 }
@@ -164,6 +168,33 @@ textarea { resize: vertical; min-height: 62px; line-height: 1.45; }
 .linkbox { font: 400 13px var(--f-mono); word-break: break-all; background: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; padding: 12px; }
 .readonly { opacity: .75; pointer-events: none; }
 @media print { .who, nav { display: none !important; } }
+/* Graphite type: sentence case, system font, no spaced capitals. Kept as one
+   override block so the rules above stay easy to merge. */
+.theme, nav a, .btn, .eyebrow, .mark small, .stat .l, th, .pill, .crumb, .field label, .lab, .st .k, h1, h2 {
+  text-transform: none; letter-spacing: normal; font-family: var(--f-body);
+}
+.theme, .btn { font-size: 15px; font-weight: 600; }
+.theme { border-color: transparent; background: var(--ink-3); color: var(--paper); }
+.who { font-family: var(--f-body); font-size: 13px; letter-spacing: normal; }
+.banner { border-color: transparent; background: var(--ink-2); }
+nav a { font-size: 15px; font-weight: 500; }
+.eyebrow, .stat .l, th, .field label, .lab { font-size: 13px; font-weight: 500; }
+.mark small, .st .k, .crumb { font-size: 13px; font-weight: 500; }
+.pill { font-size: 13px; font-weight: 600; border-color: transparent; background: var(--ink-3); }
+h1 { font: 700 clamp(32px, 5vw, 52px)/1.05 var(--f-display); letter-spacing: -.02em; font-stretch: normal; }
+h1 .thin { font-weight: 400; color: var(--stone); }
+h2 { font: 600 22px/1.2 var(--f-display); letter-spacing: -.01em; font-stretch: normal; }
+.stat .n, .score { font-family: var(--f-display); font-weight: 700; letter-spacing: -.02em; font-stretch: normal; }
+.card, .stats, .tablewrap { border-color: transparent; background: var(--ink-2); }
+.stat { border-color: var(--line); }
+.btn { border-color: transparent; background: var(--ink-3); }
+.btn:hover { border-color: transparent; filter: brightness(1.08); }
+.btn.solid { background: var(--paper); color: var(--ink); }
+.btn.danger { background: transparent; border-color: currentColor; }
+input[type=text], input[type=password], input[type=number], textarea, select { background: var(--ink-2); border-radius: 12px; }
+:focus-visible { outline-color: var(--paper); }
+.st.clean { border-color: var(--good); } .st.issue { border-color: var(--warn); } .banner.warn { border-color: var(--warn); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
@@ -216,8 +247,8 @@ function spark(scores) {
   const pts = scores.map((v, i) => `${(i * step).toFixed(1)},${(h - 3 - (v / 100) * (h - 6)).toFixed(1)}`);
   const last = pts[pts.length - 1].split(',');
   return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Scores over time: ${scores.join(', ')}">
-    <polyline points="${pts.join(' ')}" fill="none" stroke="#bdb7ad" stroke-width="1.5" stroke-linejoin="round"/>
-    <circle cx="${last[0]}" cy="${last[1]}" r="3" fill="#f2efe9"/></svg>`;
+    <polyline points="${pts.join(' ')}" fill="none" style="stroke:var(--ash)" stroke-width="1.5" stroke-linejoin="round"/>
+    <circle cx="${last[0]}" cy="${last[1]}" r="3" style="fill:var(--paper)"/></svg>`;
 }
 
 let signedIn = false, status = {};

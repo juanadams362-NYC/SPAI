@@ -250,12 +250,14 @@ extension View {
 /// Glass tint for panels, resolved for the current light or dark appearance.
 struct SPAIPanelBackground: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    @State private var appearance = AppearanceManager.shared
     let opacity: Double
     let cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let isLight = colorScheme == .light
+        let opacity = self.opacity * appearance.glassStyle.tintScale
         return content
             .background {
                 ZStack {
