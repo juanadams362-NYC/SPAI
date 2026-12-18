@@ -28,6 +28,7 @@ struct SPAIApp: App {
             .environment(appModel)
             .environment(detectionService)
             .environment(continuityCamera)
+            .spaiAppearance()
         }
         .windowStyle(.plain)
         .defaultSize(width: 1040, height: 720)
@@ -37,6 +38,7 @@ struct SPAIApp: App {
                 .environment(appModel)
                 .environment(detectionService)
                 .environment(continuityCamera)
+                .spaiAppearance()
         }
         .windowStyle(.plain)
         .defaultSize(width: 440, height: 760)
@@ -47,6 +49,7 @@ struct SPAIApp: App {
                 .environment(appModel)
                 .environment(detectionService)
                 .environment(continuityCamera)
+                .spaiAppearance()
         }
         .windowStyle(.plain)
         .defaultSize(width: 520, height: 700)
@@ -57,6 +60,7 @@ struct SPAIApp: App {
                 .environment(appModel)
                 .environment(detectionService)
                 .environment(continuityCamera)
+                .spaiAppearance()
         }
         .immersionStyle(selection: $immersionStyle, in: .progressive)
     }

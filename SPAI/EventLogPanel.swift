@@ -21,7 +21,7 @@ struct EventLogPanel: View {
                     if warningCount > 0 {
                         SPAIChip(text: "\(warningCount)", icon: "exclamationmark.triangle.fill", tint: SPAIColor.warning)
                     }
-                    SPAIChip(text: "\(events.count) events", tint: Color.white.opacity(0.75))
+                    SPAIChip(text: "\(events.count) events", tint: Color.ink(0.75))
                 }
             }
 
@@ -61,7 +61,7 @@ struct EventLogPanel: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(event.message)
                 .font(.system(size: 15, weight: isNewest ? .semibold : .regular))
-                .foregroundStyle(isNewest ? SPAIText.primary : Color.white.opacity(0.88))
+                .foregroundStyle(isNewest ? SPAIText.primary : Color.ink(0.88))
                 .fixedSize(horizontal: false, vertical: true)
             Text(event.timestamp)
                 .font(SPAIFont.caption)
@@ -75,7 +75,7 @@ struct EventLogPanel: View {
             // Timeline rail + node.
             ZStack(alignment: .top) {
                 Rectangle()
-                    .fill(Color.white.opacity(isLast ? 0 : 0.12))
+                    .fill(Color.ink(isLast ? 0 : 0.12))
                     .frame(width: 2)
                     .padding(.top, 16)
                 Circle()

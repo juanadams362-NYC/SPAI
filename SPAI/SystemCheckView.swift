@@ -59,10 +59,10 @@ struct SystemCheckView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(check.title)
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(SPAIText.primary)
                             Text(check.detail)
                                 .font(.system(size: 13))
-                                .foregroundStyle(.white.opacity(0.78))
+                                .foregroundStyle(Color.ink(0.78))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }

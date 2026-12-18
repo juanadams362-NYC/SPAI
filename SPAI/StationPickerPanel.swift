@@ -47,7 +47,7 @@ struct StationPickerPanel: View {
                 // The number is the quickest thing to find at a glance, and
                 // matches the order on the workflow panel.
                 Text("\(number)")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.system(size: 14, weight: .bold, design: .default))
                     .foregroundStyle(isHere ? SPAIColor.onFill : SPAIColor.primaryBright)
                     .frame(width: 28, height: 28)
                     .background(isHere ? AnyShapeStyle(SPAIGradient.success) : AnyShapeStyle(SPAIColor.primary.opacity(0.14)),
@@ -55,7 +55,7 @@ struct StationPickerPanel: View {
 
                 Text(station.name)
                     .font(.system(size: compact ? 15 : 16, weight: isHere ? .semibold : .medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(SPAIText.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
 

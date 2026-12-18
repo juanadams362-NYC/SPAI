@@ -59,6 +59,7 @@ final class CameraFrameService {
         for await frame in frameUpdates {
             guard let sample = frame.sample(for: .left) else { continue }
             latestBuffer = sample.buffer
+            AppearanceManager.shared.observe(sample.buffer)
 
             let now = Date()
             if now.timeIntervalSince(lastDetectionTime) >= detectionInterval {

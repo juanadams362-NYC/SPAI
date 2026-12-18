@@ -89,6 +89,8 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            AppearanceSettingsSection()
+
             settingBlock(title: "Panel opacity: \(Int(appModel.panelOpacity * 100))%") {
                 Slider(
                     value: Binding(
