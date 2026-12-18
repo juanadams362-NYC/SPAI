@@ -79,7 +79,7 @@ struct SessionHistoryPanel: View {
     private var listView: some View {
         VStack(alignment: .leading, spacing: SPAISpacing.m) {
             PanelHeader("Session History", icon: "clock.arrow.circlepath", tint: SPAIColor.accent) {
-                SPAIChip(text: "\(records.count) saved", tint: Color.white.opacity(0.75))
+                SPAIChip(text: "\(records.count) saved", tint: Color.ink(0.75))
             }
 
             if isSupervisor {
@@ -188,14 +188,14 @@ struct SessionHistoryPanel: View {
         return HStack(spacing: SPAISpacing.l) {
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.08), lineWidth: 7)
+                    .stroke(Color.ink(0.08), lineWidth: 7)
                 Circle()
                     .trim(from: 0, to: total == 0 ? 0 : CGFloat(passRate))
                     .stroke(rateColor, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .shadow(color: rateColor.opacity(0.5), radius: 4)
                 Text(total == 0 ? "—" : "\(rate)%")
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .font(.system(size: 17, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(total == 0 ? SPAIColor.textTertiary : rateColor)
             }
@@ -320,7 +320,7 @@ struct SessionHistoryPanel: View {
                 if isComparing {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 18))
-                        .foregroundStyle(isSelected ? SPAIColor.accent : Color.white.opacity(0.4))
+                        .foregroundStyle(isSelected ? SPAIColor.accent : Color.ink(0.4))
                 }
                 Image(systemName: record.passed ? "checkmark.seal.fill" : "xmark.seal.fill")
                     .font(.system(size: 16, weight: .semibold))
@@ -412,7 +412,7 @@ struct SessionHistoryPanel: View {
                 .font(SPAIFont.caption.weight(.semibold))
                 .foregroundStyle(SPAIColor.textTertiary)
             Text(value)
-                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .font(.system(size: 18, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(SPAIColor.textPrimary)
         }

@@ -185,7 +185,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(school.schoolName ?? "Connected")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(SPAIText.primary)
                     Text("This headset: \(school.headsetName ?? "Headset") · \(backendURL)")
                         .font(SPAIFont.mono)
                         .foregroundStyle(SPAIText.secondary)
@@ -215,14 +215,14 @@ struct SettingsView: View {
             } else {
                 Text("Not connected. Connect from the home screen with a code from your school's instructor dashboard.")
                     .font(.system(size: 14))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(Color.ink(0.8))
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             if let connectionStatus {
                 Text(connectionStatus)
                     .font(.system(size: 13))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(Color.ink(0.85))
                     .fixedSize(horizontal: false, vertical: true)
             }
 

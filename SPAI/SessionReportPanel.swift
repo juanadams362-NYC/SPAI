@@ -171,7 +171,7 @@ struct SessionReportPanel: View {
             if let result {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text("\(result.score)")
-                        .font(.system(size: 54, weight: .heavy, design: .rounded))
+                        .font(.system(size: 54, weight: .heavy))
                         .monospacedDigit()
                         .foregroundStyle(verdictColor)
                         .shadow(color: verdictColor.opacity(0.45), radius: 12)
@@ -220,7 +220,7 @@ struct SessionReportPanel: View {
                         .minimumScaleFactor(0.8)
                     GeometryReader { proxy in
                         Capsule()
-                            .fill(isLongest ? AnyShapeStyle(SPAIGradient.brand) : AnyShapeStyle(Color.white.opacity(0.22)))
+                            .fill(isLongest ? AnyShapeStyle(SPAIGradient.brand) : AnyShapeStyle(Color.ink(0.22)))
                             .frame(width: max(6, proxy.size.width * CGFloat(time.seconds) / CGFloat(longest)))
                     }
                     .frame(height: 8)

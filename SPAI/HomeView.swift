@@ -151,7 +151,7 @@ struct HomeView: View {
             } label: {
                 Image(systemName: "arrow.clockwise")
             }
-            .buttonStyle(.spaiIcon(tint: .white, size: 40))
+            .buttonStyle(.spaiIcon(tint: SPAIColor.primary, size: 40))
             .accessibilityLabel("Check the connection again")
         }
         .padding(14)
@@ -339,7 +339,7 @@ struct HomeView: View {
                             press(key, for: learner)
                         } label: {
                             Text(key == "⌫" ? "" : key)
-                                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                                .font(.system(size: 24, weight: .semibold))
                                 .foregroundStyle(HomeStyle.paper)
                                 .overlay { if key == "⌫" { Image(systemName: "delete.left").font(.system(size: 20)).foregroundStyle(HomeStyle.paper) } }
                                 .frame(width: 84, height: 56)
@@ -619,11 +619,11 @@ struct HomeView: View {
 /// rest of SPAI.
 enum HomeStyle {
     static let ink = SPAIColor.ink
-    static let ink2 = Color(hex: 0x0D1828).opacity(0.72)
-    static let paper = Color(hex: 0xF2F6FA)
+    static let ink2 = Color.adaptive(light: 0xFFFFFF, dark: 0x1C1C1E, lightOpacity: 0.72, darkOpacity: 0.72)
+    static let paper = SPAIText.primary
     static let stone = SPAIText.secondary
     static let ash = SPAIText.tertiary
-    static let line = Color.white.opacity(0.14)
+    static let line = SPAIColor.hairlineStrong
 }
 
 /// A round badge with someone's initials, tinted from their name so each student keeps
@@ -646,7 +646,7 @@ struct InitialsAvatar: View {
 
     var body: some View {
         Text(initials)
-            .font(.system(size: size * 0.38, weight: .bold, design: .rounded))
+            .font(.system(size: size * 0.38, weight: .bold))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(tint.opacity(0.16), in: Circle())

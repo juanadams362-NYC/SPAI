@@ -61,7 +61,7 @@ struct StatusBarPanel: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(SPAIColor.primaryBright)
             Text(formattedTime)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .font(.system(size: 16, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(SPAIText.primary)
                 .contentTransition(.numericText())
@@ -103,7 +103,7 @@ struct StatusBarPanel: View {
                 .foregroundStyle(SPAIColor.accent)
             Text(appModel.role.rawValue)
                 .font(SPAIFont.label)
-                .foregroundStyle(.white)
+                .foregroundStyle(SPAIText.primary)
             if chevron {
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 11))
@@ -178,7 +178,7 @@ struct StatusBarPanel: View {
                     appModel.isSettingsWindowOpen = true
                 }
             } label: {
-                barButtonLabel("Settings", icon: "gearshape.fill", tint: .white)
+                barButtonLabel("Settings", icon: "gearshape.fill", tint: SPAIColor.primary)
             }
             .buttonStyle(.plain)
             .spaiHitTarget(cornerRadius: 14)
@@ -261,7 +261,7 @@ struct StatusBarPanel: View {
         HStack(spacing: 8) {
             Image(systemName: icon).foregroundStyle(tint)
             Text(text)
-                .foregroundStyle(.white)
+                .foregroundStyle(SPAIText.primary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }

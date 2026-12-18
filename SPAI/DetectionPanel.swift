@@ -202,14 +202,14 @@ struct DetectionPanel: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(instrument.certain ? SPAIColor.primaryBright : SPAIText.secondary)
                     .frame(width: 40, height: 40)
-                    .background((instrument.certain ? SPAIColor.primary : Color.white).opacity(0.14),
+                    .background((instrument.certain ? SPAIColor.primary : SPAIText.primary).opacity(0.1),
                                 in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(instrument.held ? "You're holding" : "In view")
                         .spaiEyebrow(SPAIColor.primaryBright)
                     Text(instrument.certain ? instrument.name : "An instrument")
                         .font(SPAIFont.bodyStrong)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(SPAIText.primary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(instrument.info?.summary ?? "Not sure which one — hold it flat and a little closer.")
                         .font(SPAIFont.caption)
@@ -237,7 +237,7 @@ struct DetectionPanel: View {
                                     .padding(.top, 2)
                                 Text(check)
                                     .font(.system(size: 14))
-                                    .foregroundStyle(.white.opacity(0.9))
+                                    .foregroundStyle(Color.ink(0.9))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -287,7 +287,7 @@ struct RiskGauge: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(0.08), lineWidth: lineWidth)
+                .stroke(Color.ink(0.08), lineWidth: lineWidth)
 
             Circle()
                 .trim(from: 0, to: hasValue ? CGFloat(max(min(value, 1), 0.03)) : 0)
@@ -306,18 +306,17 @@ struct RiskGauge: View {
             VStack(spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     Text(hasValue ? "\(Int(value * 100))" : "—")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 28, weight: .bold))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                     if hasValue {
                         Text("%")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .font(.system(size: 14, weight: .bold))
                     }
                 }
                 .foregroundStyle(hasValue ? color : SPAIText.tertiary)
-                Text("risk")
+                Text("Risk")
                     .font(.system(size: 13, weight: .semibold))
-                    .textCase(.uppercase)
                     .foregroundStyle(SPAIText.tertiary)
             }
         }
