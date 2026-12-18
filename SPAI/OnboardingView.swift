@@ -132,8 +132,8 @@ struct OnboardingView: View {
                                     detail: "Run detection on images or videos from your library"),
                     OnboardingPoint(icon: "iphone", title: "Use your iPhone camera",
                                     detail: "Stream live frames with Continuity Camera on device"),
-                    OnboardingPoint(icon: "slider.horizontal.3", title: "Tune settings",
-                                    detail: "Panel opacity, billboarding and confidence threshold")
+                    OnboardingPoint(icon: "slider.horizontal.3", title: "Make it yours",
+                                    detail: "Panel opacity, panels that face you, and spoken guidance in Settings")
                 ]
             ) {
                 TestLabVisual()

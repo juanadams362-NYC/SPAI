@@ -15,10 +15,23 @@ struct SessionRecord: Codable, Identifiable {
     let durationSeconds: Int
     let events: [String]
     let role: String
+    /// Who ran it. Nil for a guest. Records saved before this field existed
+    /// decode as guest runs, so they never show up under a student's name.
+    var learnerID: String? = nil
+    var learnerName: String? = nil
+    /// The headset's score and verdict, so a student can be shown how this
+    /// run compares with their last one and their best.
+    var score: Int? = nil
+    var verdict: String? = nil
+    /// Seconds spent at each station, keyed by `SterileStep.backendName`.
+    var stationSeconds: [String: Int] = [:]
 
     init(id: UUID = UUID(), date: Date = Date(), passed: Bool,
          contaminationCount: Int, durationSeconds: Int, events: [String],
-         role: String = "Technician") {
+         role: String = "Technician",
+         learnerID: String? = nil, learnerName: String? = nil,
+         score: Int? = nil, verdict: String? = nil,
+         stationSeconds: [String: Int] = [:]) {
         self.id = id
         self.date = date
         self.passed = passed
@@ -26,10 +39,16 @@ struct SessionRecord: Codable, Identifiable {
         self.durationSeconds = durationSeconds
         self.events = events
         self.role = role
+        self.learnerID = learnerID
+        self.learnerName = learnerName
+        self.score = score
+        self.verdict = verdict
+        self.stationSeconds = stationSeconds
     }
 
     enum CodingKeys: String, CodingKey {
         case id, date, passed, contaminationCount, durationSeconds, events, role
+        case learnerID, learnerName, score, verdict, stationSeconds
     }
 
     init(from decoder: Decoder) throws {
@@ -41,6 +60,11 @@ struct SessionRecord: Codable, Identifiable {
         durationSeconds = try c.decode(Int.self, forKey: .durationSeconds)
         events = try c.decode([String].self, forKey: .events)
         role = (try? c.decode(String.self, forKey: .role)) ?? "Technician"
+        learnerID = try c.decodeIfPresent(String.self, forKey: .learnerID)
+        learnerName = try c.decodeIfPresent(String.self, forKey: .learnerName)
+        score = try c.decodeIfPresent(Int.self, forKey: .score)
+        verdict = try c.decodeIfPresent(String.self, forKey: .verdict)
+        stationSeconds = (try? c.decode([String: Int].self, forKey: .stationSeconds)) ?? [:]
     }
 
     var durationText: String {
@@ -60,9 +84,21 @@ final class SessionHistory {
 
     init() { load() }
 
+    /// How many runs a headset keeps. A shared classroom headset adds a few
+    /// a day; this is months of them without the store growing forever.
+    static let limit = 200
+
     func add(_ record: SessionRecord) {
         records.insert(record, at: 0)
+        if records.count > Self.limit { records.removeLast(records.count - Self.limit) }
         save()
+    }
+
+    /// One person's runs, newest first. A guest (nil) sees only guest runs:
+    /// on a shared headset, a student must never browse a classmate's
+    /// results.
+    func records(for learnerID: String?) -> [SessionRecord] {
+        records.filter { $0.learnerID == learnerID }
     }
 
     var passRate: Double {

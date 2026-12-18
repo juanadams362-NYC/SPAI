@@ -118,12 +118,11 @@ struct WorkflowProgressPanel: View {
                         }
                         .buttonStyle(.spai(.tinted(SPAIColor.warning)))
                     }
-                    Button {
-                        appModel.completeStep()
-                    } label: {
-                        Label("Complete Step", systemImage: "checkmark")
-                    }
-                    .buttonStyle(.spai(.success))
+                    // No "Complete Step" here. It skipped every guided step
+                    // and camera check, including the glove check, and the
+                    // record showed a clean station. A station now finishes
+                    // only from the guided panel, which either confirms each
+                    // step or records that it was confirmed by hand.
                 }
             }
         }
