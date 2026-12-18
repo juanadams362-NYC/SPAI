@@ -46,6 +46,12 @@ final class DetectionService {
 
     private var tracker = InstrumentTracker()
 
+    /// A bare hand seen steadily, not in one stray frame. The contamination
+    /// alarm (which halts the workflow) listens to this rather than to a
+    /// single frame's guess.
+    private(set) var bareHandConfirmed = false
+    private var bareHands = BareHandDebouncer()
+
     /// When the last camera frame arrived, from any source. Lets the UI
     /// tell "no camera" apart from "camera running, nothing in view".
     private(set) var lastFrameAt: Date?
@@ -292,6 +298,8 @@ final class DetectionService {
         hasResult = true
         mode = newMode
         resultRevision += 1
+        let confirmed = bareHands.ingest(bareHandSeen: Self.resolveHands(newDetections).bare > 0)
+        if confirmed != bareHandConfirmed { bareHandConfirmed = confirmed }
         updateIdentification()
         updateInstrumentCounts()
     }
@@ -337,6 +345,55 @@ final class DetectionService {
         announcedInstrument = nil
         recentCounts = []
         instrumentCounts = [:]
+        bareHands.reset()
+        bareHandConfirmed = false
+    }
+
+    /// What the camera sees, in a sentence the AI can use. Sent with every
+    /// question and step introduction so SPAI talks about what is actually
+    /// in front of the student. Instrument names here also pull in the
+    /// server's reference card for that instrument.
+    static func conversationSummary(
+        hasResult: Bool,
+        detections: [BackendDetection],
+        identified: IdentifiedInstrument?,
+        trayState: String?,
+        halted: Bool
+    ) -> String {
+        guard hasResult else { return "camera not running yet, so nothing has been detected" }
+        var parts: [String] = []
+
+        let hands = resolveHands(detections)
+        switch (hands.gloved, hands.bare) {
+        case (0, 0):
+            parts.append("no hands in view")
+        case (let gloved, 0):
+            parts.append("gloves on (\(gloved) gloved hand\(gloved == 1 ? "" : "s"))")
+        case (0, let bare):
+            parts.append("bare hand\(bare == 1 ? "" : "s") visible, no gloves")
+        case (let gloved, let bare):
+            parts.append("\(gloved) gloved hand\(gloved == 1 ? "" : "s") and \(bare) bare hand\(bare == 1 ? "" : "s") visible")
+        }
+
+        if let instrument = identified {
+            let place = instrument.held ? "holding" : "on the bench:"
+            if instrument.certain {
+                parts.append("\(place) \(instrument.name) (\(instrument.confidencePercent)% confident)")
+            } else {
+                parts.append("\(place) an instrument the model can't name yet (\(instrument.confidencePercent)% confident)")
+            }
+        }
+        let instrumentCount = detections.filter { isInstrumentClass($0.className) }.count
+        if instrumentCount > 1 {
+            parts.append("\(instrumentCount) instruments in view")
+        }
+        if let trayState {
+            parts.append("tray is \(trayState)")
+        }
+        if halted {
+            parts.append("workflow is halted for possible contamination")
+        }
+        return parts.joined(separator: ", ")
     }
 
     static func isPPEClass(_ className: String) -> Bool {

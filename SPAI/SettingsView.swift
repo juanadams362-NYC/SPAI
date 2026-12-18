@@ -122,6 +122,13 @@ struct SettingsView: View {
             ), tint: SPAIColor.accent)
             .accessibilityHint("Pip hops to the panel that needs your attention")
 
+            // Voice mode: hands-free conversation with SPAI.
+            settingToggle("Talk with SPAI (voice mode)", isOn: Binding(
+                get: { VoiceAgent.shared.isEnabled },
+                set: { VoiceAgent.shared.isEnabled = $0 }
+            ), tint: SPAIColor.secondary)
+            .accessibilityHint("Say Hey SPAI and ask anything. SPAI answers out loud and introduces each step.")
+
             settingToggle("Say instrument names aloud", isOn: Binding(
                 get: { appModel.announceInstruments },
                 set: { appModel.announceInstruments = $0 }

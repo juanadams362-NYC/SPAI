@@ -528,6 +528,9 @@ class AppModel {
         let script = StationScripts.script(for: currentStep)
         guard !script.isEmpty else { return }
         let idx = min(max(guidedStepIndex, 0), script.count - 1)
+        // Voice mode: SPAI introduces the step in its own words (and falls
+        // back to reading it if the AI is slow).
+        if VoiceAgent.shared.introduceStep(script[idx]) { return }
         SpeechManager.shared.speak(script[idx].instruction)
     }
 
@@ -648,6 +651,7 @@ class AppModel {
         endRunEarly()
         beginRun()
         SpeechManager.shared.stop()
+        VoiceAgent.shared.clearConversation()
         currentStepIndex = 0
         stepStarted = false
         guidedStepIndex = 0

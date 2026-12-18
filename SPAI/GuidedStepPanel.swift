@@ -23,6 +23,9 @@ struct GuidedStepPanel: View {
 
     @State private var consecutiveVerifiedSamples = 0
     @State private var voice = VoiceInputManager()
+    /// In voice mode the agent owns the microphone and passes step
+    /// commands ("next", "repeat", "why") on to this panel.
+    private let agent = VoiceAgent.shared
     @State private var voiceListenEnabled = false
     /// When the current step began waiting on the camera.
     @State private var waitingSince = Date()
@@ -87,7 +90,15 @@ struct GuidedStepPanel: View {
 
             footer
 
-            if voiceCommands {
+            if agent.handlesVoiceCommands {
+                HStack(spacing: 8) {
+                    Image(systemName: "waveform")
+                        .foregroundStyle(SPAIColor.secondary)
+                    Text("Say \"next\" or \"repeat\", or \"Hey SPAI\" and ask anything")
+                        .foregroundStyle(SPAIText.tertiary)
+                }
+                .font(SPAIFont.caption)
+            } else if voiceCommands {
                 HStack(spacing: 8) {
                     if voice.isListening {
                         Image(systemName: "waveform")
@@ -134,6 +145,13 @@ struct GuidedStepPanel: View {
         }
         .onChange(of: voiceCommands) { _, _ in
             Task { await restartListening() }
+        }
+        .onChange(of: agent.handlesVoiceCommands) { _, _ in
+            Task { await restartListening() }
+        }
+        .onChange(of: agent.commandRevision) { _, _ in
+            guard isActive, let command = agent.lastCommand else { return }
+            perform(command)
         }
         .onDisappear {
             voiceListenEnabled = false
@@ -299,7 +317,7 @@ struct GuidedStepPanel: View {
     private func restartListening() async {
         voiceListenEnabled = false
         voice.stopListening()
-        guard voiceCommands, isActive else { return }
+        guard voiceCommands, isActive, !agent.handlesVoiceCommands else { return }
         voice.transcript = ""
         voiceListenEnabled = true
         await voice.startListening()
@@ -318,18 +336,11 @@ struct GuidedStepPanel: View {
         let words = Set(heard.components(separatedBy: CharacterSet.alphanumerics.inverted))
 
         if !words.isDisjoint(with: ["next", "done", "confirmed", "confirm", "finished"]) {
-            if canAdvance {
-                advance()
-            } else {
-                SpeechManager.shared.speak("Not yet. \(waitingText)", force: true)
-                resetHearing()
-            }
+            perform(.next)
         } else if !words.isDisjoint(with: ["repeat", "again"]) {
-            appModel.repeatGuidedStep()
-            resetHearing()
+            perform(.repeatStep)
         } else if words.contains("why") {
-            SpeechManager.shared.speak(step.why.isEmpty ? "There's no note for this step." : step.why, force: true)
-            resetHearing()
+            perform(.why)
         } else if heard.contains("what is this") || heard.contains("what's this") || heard.contains("what am i holding") {
             SpeechManager.shared.speak(
                 detectionService.identifiedInstrument?.spoken ?? "I can't see an instrument. Hold it up flat, in view of the camera.",
@@ -337,6 +348,26 @@ struct GuidedStepPanel: View {
             )
             resetHearing()
         }
+    }
+
+    /// Carries out a step command, heard either by this panel's own listener
+    /// or by voice mode.
+    private func perform(_ command: VoiceCommand) {
+        switch command {
+        case .next:
+            if canAdvance {
+                advance()
+                return
+            }
+            SpeechManager.shared.speak("Not yet. \(waitingText)", force: true)
+        case .repeatStep:
+            appModel.repeatGuidedStep()
+        case .why:
+            SpeechManager.shared.speak(step.why.isEmpty ? "There's no note for this step." : step.why, force: true)
+        case .stop:
+            SpeechManager.shared.stop()
+        }
+        resetHearing()
     }
 
     /// Clears what was heard so one phrase isn't acted on twice, and lets

@@ -14,16 +14,16 @@ struct ChatMessage: Identifiable, Equatable {
 
 struct ChatPanel: View {
     @Environment(AppModel.self) private var appModel
-    @Environment(DetectionService.self) private var detectionService
 
-    private let client = BackendClient()
+    /// The conversation lives in the voice agent, so what's typed here and
+    /// what's said out loud are one thread.
+    private let agent = VoiceAgent.shared
 
-    @State private var messages: [ChatMessage] = [
-        ChatMessage(role: .spai, text: "Ask me about your current step — or hold up an instrument and ask what it is.")
-    ]
-    @State private var voiceInput = VoiceInputManager()
     @State private var draft = ""
-    @State private var isWaiting = false
+
+    private var messages: [ChatMessage] { agent.messages }
+    private var isWaiting: Bool { agent.isWaitingForAnswer }
+    private var isListening: Bool { agent.phase == .listening }
 
     /// One-tap questions — typing in the headset is slow, so the common asks are a tap away.
     private let suggestions = [
@@ -67,6 +67,39 @@ struct ChatPanel: View {
             }
             Spacer(minLength: 6)
             SPAIChip(text: currentStep?.title ?? "No step", icon: currentStep?.icon, tint: SPAIColor.primaryBright)
+            voiceModeButton
+        }
+    }
+
+    /// Voice mode on/off. On: SPAI listens hands-free for "Hey SPAI" and
+    /// speaks its answers.
+    private var voiceModeButton: some View {
+        Button {
+            agent.isEnabled.toggle()
+        } label: {
+            Image(systemName: agent.isEnabled ? "waveform.circle.fill" : "waveform.circle")
+                .symbolEffect(.variableColor.iterative, isActive: agent.phase == .speaking)
+        }
+        .buttonStyle(.spaiIcon(tint: agent.isEnabled ? SPAIColor.secondary : SPAIColor.accent, size: 36,
+                               filled: agent.isEnabled))
+        .accessibilityLabel(agent.isEnabled ? "Turn voice mode off" : "Turn voice mode on")
+        .accessibilityHint("In voice mode, say Hey SPAI and ask anything. SPAI answers out loud.")
+    }
+
+    /// One line under the input saying what voice mode is doing.
+    private var voiceStatus: (text: String, icon: String, tint: Color)? {
+        if let problem = agent.problem {
+            return (problem, "exclamationmark.triangle", SPAIColor.warning)
+        }
+        switch agent.phase {
+        case .listening:
+            return (agent.heard.isEmpty ? "Listening… go ahead" : agent.heard, "waveform", SPAIColor.secondary)
+        case .waiting:
+            return (agent.heard.isEmpty ? "Say \"Hey SPAI\" and ask anything" : agent.heard, "ear", SPAIColor.textTertiary)
+        case .speaking:
+            return ("Speaking… say \"stop\" to cut me off", "speaker.wave.2.fill", SPAIColor.secondary)
+        case .thinking, .off:
+            return nil
         }
     }
 
@@ -224,7 +257,7 @@ struct ChatPanel: View {
                     .frame(height: 44)
                     .background(SPAIColor.surfaceStrong, in: Capsule())
                     .overlay {
-                        Capsule().strokeBorder(voiceInput.isListening ? SPAIColor.secondary.opacity(0.7) : SPAIColor.hairlineStrong,
+                        Capsule().strokeBorder(isListening ? SPAIColor.secondary.opacity(0.7) : SPAIColor.hairlineStrong,
                                                lineWidth: 1)
                     }
                     .onSubmit(send)
@@ -232,13 +265,17 @@ struct ChatPanel: View {
                     .accessibilityHint("Dictate or type a question about the current step")
 
                 Button {
-                    voiceInput.toggleListening()
+                    if isListening || agent.phase == .speaking {
+                        agent.stopTalking()
+                    } else {
+                        agent.listenNow()
+                    }
                 } label: {
-                    Image(systemName: voiceInput.isListening ? "stop.fill" : "mic.fill")
+                    Image(systemName: (isListening || agent.phase == .speaking) ? "stop.fill" : "mic.fill")
                 }
-                .buttonStyle(.spaiIcon(tint: voiceInput.isListening ? SPAIColor.warning : SPAIColor.accent, size: 44))
+                .buttonStyle(.spaiIcon(tint: (isListening || agent.phase == .speaking) ? SPAIColor.warning : SPAIColor.accent, size: 44))
                 .disabled(isWaiting)
-                .accessibilityLabel(voiceInput.isListening ? "Stop voice input" : "Start voice input")
+                .accessibilityLabel((isListening || agent.phase == .speaking) ? "Stop" : "Ask by voice")
 
                 Button(action: send) {
                     Image(systemName: "arrow.up")
@@ -248,24 +285,18 @@ struct ChatPanel: View {
                 .accessibilityLabel("Send question")
             }
 
-            if voiceInput.isListening {
+            if let status = voiceStatus {
                 HStack(spacing: 6) {
-                    Image(systemName: "waveform")
-                        .symbolEffect(.variableColor.iterative)
-                    Text("Listening…")
+                    Image(systemName: status.icon)
+                        .symbolEffect(.variableColor.iterative, isActive: agent.phase == .listening)
+                    Text(status.text)
+                        .lineLimit(2)
                 }
                 .font(SPAIFont.caption.weight(.semibold))
-                .foregroundStyle(SPAIColor.secondary)
+                .foregroundStyle(status.tint)
                 .padding(.leading, 8)
-            } else if let error = voiceInput.errorMessage {
-                Text(error)
-                    .font(SPAIFont.caption)
-                    .foregroundStyle(SPAIColor.warning)
-                    .padding(.leading, 8)
+                .accessibilityElement(children: .combine)
             }
-        }
-        .onChange(of: voiceInput.transcript) { _, transcript in
-            draft = transcript
         }
     }
 
@@ -273,35 +304,6 @@ struct ChatPanel: View {
 
     private var currentStep: SterileStep? {
         SterileStep(rawValue: appModel.currentStepIndex)
-    }
-
-    // Must match the backend script keys exactly or /ask returns 400.
-    private var stationKey: String {
-        currentStep?.backendName ?? "decontamination"
-    }
-
-    private var detectionSummary: String {
-        guard detectionService.hasResult else { return "" }
-        var parts: [String] = []
-        let names = detectionService.detections.map(\.className)
-        parts.append(names.contains(where: DetectionService.isGloveClass) ? "gloves detected" : "no gloves detected")
-        if names.contains(where: DetectionService.isHandClass) { parts.append("bare hand visible") }
-
-        // Name what's being held, so "what is this?" and "what do I check on
-        // this?" can be answered. The backend matches the name against its
-        // instrument reference and hands the facts to the model.
-        if let instrument = detectionService.identifiedInstrument, instrument.certain {
-            let verb = instrument.held ? "holding" : "in view:"
-            parts.append("\(verb) \(instrument.name) (\(instrument.confidencePercent)% confident)")
-        }
-        let instrumentHits = detectionService.instrumentNames.count
-        if instrumentHits > 0 {
-            parts.append("\(instrumentHits) instrument\(instrumentHits == 1 ? "" : "s") detected")
-        }
-        if let tray = detectionService.trayState {
-            parts.append("tray is \(tray)")
-        }
-        return parts.joined(separator: ", ")
     }
 
     private func ask(_ question: String) {
@@ -312,27 +314,8 @@ struct ChatPanel: View {
     private func send() {
         let question = draft.trimmingCharacters(in: .whitespaces)
         guard !question.isEmpty, !isWaiting else { return }
-        voiceInput.stopListening()
         draft = ""
-        messages.append(ChatMessage(role: .user, text: question))
-        isWaiting = true
-
-        Task {
-            do {
-                let response = try await client.ask(AskRequest(
-                    question: question,
-                    station: stationKey,
-                    stepIndex: appModel.guidedStepIndex,
-                    detectionSummary: detectionSummary
-                ))
-                messages.append(ChatMessage(role: .spai, text: response.answer))
-            } catch BackendError.unauthorized {
-                messages.append(ChatMessage(role: .error, text: "Ask SPAI needs this headset to be connected to your school. Connect it from the home screen."))
-            } catch {
-                messages.append(ChatMessage(role: .error, text: "Couldn't reach SPAI right now. Your steps and checks still work; try asking again in a moment."))
-            }
-            isWaiting = false
-        }
+        agent.ask(typed: question)
     }
 }
 
