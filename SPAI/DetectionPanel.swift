@@ -128,8 +128,10 @@ struct DetectionPanel: View {
         .animation(.easeInOut(duration: 0.3), value: service.identifiedInstrument)
         .animation(.easeInOut(duration: 0.25), value: showRoomDetail)
         .animation(.easeInOut(duration: 0.25), value: showChecks)
-        .onChange(of: service.contaminationRisk) { old, new in
-            if old < 0.5 && new >= 0.5 && appModel.shouldHaltOnBareHand {
+        // The alarm halts the workflow, so it waits for a bare hand seen in
+        // more than one frame. The gauge above still moves frame by frame.
+        .onChange(of: service.bareHandConfirmed) { _, confirmed in
+            if confirmed && appModel.shouldHaltOnBareHand {
                 SoundManager.shared.playContaminationAlert()
                 // force: a safety alert speaks whether or not the user
                 // turned spoken guidance on. Anchored to the same panel as the

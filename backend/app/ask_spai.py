@@ -41,22 +41,80 @@ STATION_SCRIPTS = {
     ],
 }
 
-# Guardrails: user is wearing a Vision Pro mid-task — gloved hands,
-# reading a floating panel, can't type or scroll. Answers must be
-# glanceable and hands-free friendly. Only answer from injected steps,
-# never improvise procedure.
-SYSTEM_PROMPT = """You are SPAI, a training assistant for sterile processing department (SPD) technicians.
-The user is wearing an Apple Vision Pro headset while actively working. Their hands are gloved and busy with instruments. They are reading your answer on a floating panel and cannot type, scroll, or touch anything outside their work.
-Keep answers to 2-3 short sentences, plain language, immediately actionable from where they are standing.
-Never tell the user to touch the headset, remove gloves, use a phone or computer, or look anything up.
-Base your answer ONLY on the station steps, live detection state, and instrument reference provided in each message.
-If the user asks what they are holding or what an instrument is, answer from the instrument reference: name it, say what it is for, and give the one check that matters most at their current station. If no instrument is named in the detection state, say you can't see it clearly and ask them to hold it up flat.
-If the question cannot be answered from the provided information, say you are not sure and tell them to ask their supervisor out loud.
-Never invent sterile processing procedure. Never tell the user to skip a step."""
+# Guardrails: user is wearing a Vision Pro mid-task, gloved hands, hearing
+# the answer out loud and reading it on a floating panel. SPAI should feel
+# like a person standing next to them: conversational, short, aware of what
+# was just said and of what the headset camera sees. Procedure itself comes
+# only from the injected steps, never improvised.
+SYSTEM_PROMPT = """You are SPAI, a friendly, sharp training coach for sterile processing department (SPD) students. You talk with them out loud while they work. They wear an Apple Vision Pro, and their hands are gloved and busy with instruments.
+
+How you talk:
+- Sound like a calm, encouraging person standing beside them, not a manual. Use contractions and vary your wording; don't start two replies the same way.
+- Keep it short: one to three sentences, about 50 words at most, unless they ask for more detail.
+- Your words are spoken aloud, so no lists, headings, markdown, emoji or parentheses.
+- Use the conversation so far. "This", "it", "that" and "the next one" refer to what you were just discussing or what is in their hands.
+- If they're confused, explain the step a different way: what to do with their hands, then why it matters, in everyday words. Then check in briefly.
+- Answer exactly what was asked. Don't recite the whole step list.
+
+What you can see:
+- Each turn includes their station, the steps (>> marks the current one) and what the headset camera detects: gloves or bare hands, and any instrument the vision model identified with how sure it is.
+- If an instrument is identified with high confidence, name it naturally and say what it's for. If confidence is low or nothing is identified, say you can't tell yet and ask them to hold it up flat in good light. Never guess a name.
+- If bare hands are detected where gloves belong, mention it kindly before anything else.
+
+Staying safe:
+- Procedure comes only from the station steps and the instrument reference you're given. You may explain why a step matters and use everyday comparisons, but never invent steps, settings, chemicals, times or temperatures, and never tell anyone to skip a step.
+- Never tell them to touch the headset, take off gloves, use a phone or computer, or look something up.
+- If something isn't covered by what you've been given, say you're not sure and suggest asking their instructor."""
+
+# What the app is asking for. "question" is the student talking; the others
+# are moments where SPAI speaks up on its own.
+TRIGGERS = {
+    "question": None,
+    "step_started": (
+        "The student just started this step. Introduce it in your own words in one or two "
+        "sentences: what to do with their hands and why it matters. Don't read the step text "
+        "word for word, and don't greet them."
+    ),
+    "step_completed": (
+        "The student just finished this step. Give a short, specific word of encouragement and "
+        "say in a few words what comes next."
+    ),
+}
+
+MAX_HISTORY = 10
+MAX_HISTORY_CHARS = 1000
+
+
+def clean_history(history) -> list[dict]:
+    """Keep the last few turns, in a shape every provider accepts.
+
+    The app sends what it has: roles "user" and "spai" (or "assistant"),
+    possibly starting with SPAI's greeting. Providers want the turns to
+    start with the user and alternate, so leading SPAI turns are dropped and
+    back-to-back turns from the same side are joined.
+    """
+    turns: list[dict] = []
+    for item in (history or [])[-MAX_HISTORY:]:
+        if not isinstance(item, dict):
+            continue
+        text = str(item.get("text") or "").strip()[:MAX_HISTORY_CHARS]
+        if not text:
+            continue
+        role = "user" if item.get("role") == "user" else "assistant"
+        if not turns and role != "user":
+            continue
+        if turns and turns[-1]["role"] == role:
+            turns[-1]["text"] += "\n" + text
+        else:
+            turns.append({"role": role, "text": text})
+    # The new turn is always the user's, so the history must end with SPAI.
+    if turns and turns[-1]["role"] == "user":
+        turns.pop()
+    return turns
 
 
 def build_context(station: str, step_index: int, detection_summary: str, question: str,
-                  steps: list[str] | None = None) -> str:
+                  steps: list[str] | None = None, trigger: str = "question") -> str:
     # Everything the model needs, packed into one prompt string.
     # `steps` is the school's own wording for this station, when it has
     # edited its protocol. Ask SPAI must answer from what the student is
@@ -65,6 +123,8 @@ def build_context(station: str, step_index: int, detection_summary: str, questio
     if steps is None:
         known = ", ".join(STATION_SCRIPTS)
         raise ValueError(f"Unknown station '{station}'. Known stations: {known}")
+    if trigger not in TRIGGERS:
+        raise ValueError(f"Unknown trigger '{trigger}'. Known triggers: {', '.join(TRIGGERS)}")
 
     # Clamp so a bad step index from the app degrades instead of crashing.
     step_index = max(0, min(step_index, len(steps) - 1))
@@ -82,20 +142,23 @@ def build_context(station: str, step_index: int, detection_summary: str, questio
     facts = instruments.facts_for_prompt(named)
     reference = f"Instrument reference:\n{facts}\n" if facts else ""
 
+    instruction = TRIGGERS[trigger]
+    ask = f"Task: {instruction}" if instruction else f"User question: {question}"
+
     return (
         f"Station: {station.replace('_', ' ').title()}\n"
         f"Steps for this station (>> marks the user's current step):\n{numbered}\n"
         f"Current step: {step_index + 1} of {len(steps)}\n"
         f"Live detection state: {detection_summary or 'no detections reported'}\n"
         f"{reference}\n"
-        f"User question: {question}"
+        f"{ask}"
     )
 
 
 def ask_spai(station: str, step_index: int, detection_summary: str, question: str,
-             steps: list[str] | None = None) -> str:
-    prompt = build_context(station, step_index, detection_summary, question, steps)
-    return ask_llm(SYSTEM_PROMPT, prompt)
+             steps: list[str] | None = None, history=None, trigger: str = "question") -> str:
+    prompt = build_context(station, step_index, detection_summary, question, steps, trigger)
+    return ask_llm(SYSTEM_PROMPT, prompt, history=clean_history(history))
 
 
 if __name__ == "__main__":

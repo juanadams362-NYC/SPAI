@@ -18,7 +18,7 @@ import * as protocol from './protocol.js';
 import * as instruments from './instruments.js';
 import * as compliance from './compliance.js';
 import * as demo from './demo.js';
-import { STATION_SCRIPTS, SYSTEM_PROMPT, buildContext, askLLM, LLMError } from './ask.js';
+import { STATION_SCRIPTS, SYSTEM_PROMPT, TRIGGERS, buildContext, cleanHistory, askLLM, LLMError } from './ask.js';
 import DASHBOARD from './instructor.html';
 
 const VERSION = '0.5.0-cloudflare';
@@ -312,10 +312,22 @@ route('PUT', '/sessions/:id', async (ctx) => {
 route('POST', '/ask', async (ctx) => {
   const d = await currentDevice(ctx);
   const b = V.obj(await readJson(ctx.request));
-  const question = V.str(b, 'question', { min: 1, max: 500 });
+  // "question" is the student talking; other triggers are SPAI speaking up on
+  // its own (starting a step), and carry no question.
+  const trigger = V.str(b, 'trigger', { max: 30, required: false, def: 'question' });
+  if (!Object.hasOwn(TRIGGERS, trigger)) fail(422, `Unknown trigger '${trigger}'.`);
+  const question = V.str(b, 'question', { max: 500, required: trigger === 'question', def: '' });
+  if (trigger === 'question' && !question.trim()) fail(422, 'question is required.');
   const station = V.str(b, 'station', { max: 60 });
   const stepIndex = V.int(b, 'step_index', { min: 0, max: 200 });
-  const summary = V.str(b, 'detection_summary', { max: 500, required: false, def: '' });
+  const summary = V.str(b, 'detection_summary', { max: 800, required: false, def: '' });
+  // Earlier turns of this conversation, oldest first. Older apps send none.
+  const history = V.list(b, 'history', 20).map((t) => {
+    if (!t || typeof t !== 'object' || Array.isArray(t)) fail(422, 'history entries must be objects.');
+    if (!['user', 'spai', 'assistant'].includes(t.role)) fail(422, 'history role must be user or spai.');
+    if (typeof t.text !== 'string' || t.text.length > 1000) fail(422, 'history text must be text up to 1000 characters.');
+    return { role: t.role, text: t.text };
+  });
   // Own keys only: `in` also matches "constructor", "toString" and friends.
   if (!Object.hasOwn(STATION_SCRIPTS, station)) fail(400, `Unknown station '${station}'. Known: ${Object.keys(STATION_SCRIPTS).join(', ')}`);
   // Every question is a paid AI call; a leaked headset token shouldn't be
@@ -323,7 +335,7 @@ route('POST', '/ask', async (ctx) => {
   if (!(await sec.rateHit(ctx.env.DB, 'ask', d.id))) fail(429, 'Lots of questions at once. Give it a minute, then ask again.');
   const steps = protocol.stepsFor(await protocol.forOrg(ctx.store, d.org_id), station);
   try {
-    const answer = await askLLM(ctx.env, SYSTEM_PROMPT, buildContext(station, stepIndex, summary, question, steps));
+    const answer = await askLLM(ctx.env, SYSTEM_PROMPT, buildContext(station, stepIndex, summary, question, steps, trigger), cleanHistory(history));
     return json({ answer, station, step_index: stepIndex });
   } catch (e) {
     if (e instanceof LLMError) {

@@ -69,7 +69,7 @@ class RateLimiter:
 login_limiter = RateLimiter(limit=8, window=300)      # per email and per address
 pairing_limiter = RateLimiter(limit=10, window=300)   # per address
 pin_limiter = RateLimiter(limit=20, window=300)       # per headset, on top of the per-learner lockout
-ask_limiter = RateLimiter(limit=30, window=300)       # per headset: each question is a paid AI call
+ask_limiter = RateLimiter(limit=60, window=300)       # per headset: each question is a paid AI call; voice mode also speaks at step starts
 
 ALL_LIMITERS = (login_limiter, pairing_limiter, pin_limiter, ask_limiter)
 

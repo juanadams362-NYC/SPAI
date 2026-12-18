@@ -346,8 +346,8 @@ final class BackendClient {
 
     // MARK: Ask SPAI
 
-    func ask(_ question: AskRequest) async throws -> AskResponse {
-        try await send(makeRequest("ask", method: "POST", timeout: 30),
+    func ask(_ question: AskRequest, timeout: TimeInterval = 30) async throws -> AskResponse {
+        try await send(makeRequest("ask", method: "POST", timeout: timeout),
                        body: JSONEncoder().encode(question))
     }
 }
@@ -394,12 +394,24 @@ struct AskRequest: Codable {
     let station: String
     let stepIndex: Int
     let detectionSummary: String
+    /// Earlier turns of the conversation, oldest first, so follow-ups like
+    /// "I don't get it" make sense. Servers before voice mode ignore it.
+    var history: [AskTurn]? = nil
+    /// Nil (a question) or "step_started" / "step_completed" when SPAI
+    /// speaks up on its own.
+    var trigger: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case question, station
+        case question, station, history, trigger
         case stepIndex = "step_index"
         case detectionSummary = "detection_summary"
     }
+}
+
+/// One earlier turn of the conversation. `role` is "user" or "spai".
+struct AskTurn: Codable, Equatable {
+    let role: String
+    let text: String
 }
 
 struct AskResponse: Codable {

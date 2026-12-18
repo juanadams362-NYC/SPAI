@@ -6,7 +6,8 @@ import * as scoring from '../src/scoring.js';
 import * as instruments from '../src/instruments.js';
 import * as protocol from '../src/protocol.js';
 import * as compliance from '../src/compliance.js';
-import { buildContext } from '../src/ask.js';
+import { readFileSync } from 'node:fs';
+import { buildContext, cleanHistory, SYSTEM_PROMPT } from '../src/ask.js';
 import { cleanRun, ev } from './helpers.mjs';
 
 test('clean run is competent with full marks', () => {
@@ -96,4 +97,36 @@ test('workflow: contamination halts until acknowledged', () => {
   assert.ok(compliance.processEvent(w, 'complete_step', 'decontamination').accepted);
   assert.equal(w.state, 'in_progress');
   assert.equal(w.current_step, null);
+});
+
+test('conversation history starts with the user, alternates, ends with SPAI, and is capped', () => {
+  const turns = cleanHistory([
+    { role: 'spai', text: 'Hi, ask me anything.' },
+    { role: 'user', text: 'what is this?' },
+    { role: 'user', text: 'the shiny one' },
+    { role: 'spai', text: "That's a needle holder." },
+    { role: 'user', text: '  ' },
+    { role: 'user', text: 'the question being asked now' },
+  ]);
+  assert.deepEqual(turns.map((t) => t.role), ['user', 'assistant']);
+  assert.equal(turns[0].text, 'what is this?\nthe shiny one');
+  const many = cleanHistory(Array.from({ length: 50 }, (_, i) => ({ role: i % 2 ? 'spai' : 'user', text: 'x'.repeat(5000) })));
+  assert.ok(many.length <= 10 && many.every((t) => t.text.length <= 1000));
+  assert.deepEqual(cleanHistory('nonsense'), []);
+});
+
+test('step_started asks for an intro instead of a question; unknown triggers are refused', () => {
+  const p = buildContext('inspection', 2, 'gloves detected', '', null, 'step_started');
+  assert.match(p, /Task: The student just started this step\./);
+  assert.doesNotMatch(p, /User question/);
+  assert.match(p, />> Test the moving parts/);
+  assert.throws(() => buildContext('inspection', 0, '', 'hi', null, 'sing'));
+  assert.throws(() => buildContext('inspection', 0, '', 'hi', null, 'toString'));
+});
+
+test('the system prompt matches the Python server word for word', () => {
+  const py = readFileSync(new URL('../../backend/app/ask_spai.py', import.meta.url), 'utf8');
+  const m = py.match(/SYSTEM_PROMPT = """([\s\S]*?)"""/);
+  assert.ok(m);
+  assert.equal(SYSTEM_PROMPT, m[1]);
 });

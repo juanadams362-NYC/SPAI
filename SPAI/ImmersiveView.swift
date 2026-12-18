@@ -255,6 +255,7 @@ struct ImmersiveView: View {
         }
 
         appModel.detectionModeLabel = detectionService.mode.rawValue
+        startVoiceMode()
         // Pick up the school's latest wording and send any runs that were
         // finished while offline.
         Task {
@@ -347,6 +348,29 @@ struct ImmersiveView: View {
         #endif
         SoundManager.shared.contaminationAnchor = nil
         SpeechManager.shared.guidedAnchor = nil
+        VoiceAgent.shared.workspaceClosed()
+    }
+
+    /// Voice mode talks through Pip: its voice comes from Pip's spot in the
+    /// room and what it says shows in Pip's bubble.
+    private func startVoiceMode() {
+        let agent = VoiceAgent.shared
+        agent.attach(appModel: appModel, detection: detectionService)
+        agent.speechAnchor = guide.root
+        agent.onSpoken = { text in
+            guard appModel.showCompanion else { return }
+            guide.setMood(.happy)
+            // Long enough to read along at speaking pace.
+            guide.say(GuideMessage(title: "SPAI", text: text, kind: .hint, icon: "waveform"),
+                      duration: max(6, Double(text.count) / 12))
+        }
+        agent.onWake = {
+            guard appModel.showCompanion else { return }
+            guide.setMood(.calm)
+            guide.say(GuideMessage(title: "I'm listening", text: "Go ahead.", kind: .hint, icon: "ear"),
+                      duration: 5)
+        }
+        agent.workspaceOpened()
     }
 
     // MARK: - Guide behaviour
@@ -450,7 +474,10 @@ struct ImmersiveView: View {
 
         if appModel.announceInstruments {
             // Doesn't interrupt a step instruction or a safety alert.
+            let wasIdle = !SpeechManager.shared.isSpeaking
             SpeechManager.shared.speakIfIdle(instrument.spoken, force: true, anchor: guide.root)
+            // In voice mode, naming it opens the conversation: "what's it for?"
+            if wasIdle { VoiceAgent.shared.noteRemark(instrument.spoken) }
         }
     }
 

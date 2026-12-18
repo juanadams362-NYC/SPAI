@@ -13,6 +13,8 @@ struct SettingsView: View {
     @AppStorage("alwaysShowOnboarding") private var alwaysShowOnboarding = false
     @AppStorage("speakSteps") private var speakSteps = false
     @AppStorage("detectOnDevice") private var detectOnDevice = true
+    /// A zip of the saved training photos, once prepared.
+    @State private var trainingArchive: URL?
     @AppStorage("useHeadsetCamera") private var useHeadsetCamera = false
     @AppStorage("voiceCommands") private var voiceCommands = true
     @State private var connectionStatus: String?
@@ -122,6 +124,13 @@ struct SettingsView: View {
             ), tint: SPAIColor.accent)
             .accessibilityHint("Pip hops to the panel that needs your attention")
 
+            // Voice mode: hands-free conversation with SPAI.
+            settingToggle("Talk with SPAI (voice mode)", isOn: Binding(
+                get: { VoiceAgent.shared.isEnabled },
+                set: { VoiceAgent.shared.isEnabled = $0 }
+            ), tint: SPAIColor.secondary)
+            .accessibilityHint("Say Hey SPAI and ask anything. SPAI answers out loud and introduces each step.")
+
             settingToggle("Say instrument names aloud", isOn: Binding(
                 get: { appModel.announceInstruments },
                 set: { appModel.announceInstruments = $0 }
@@ -149,6 +158,46 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Training photos
+
+    /// Keeps frames the instrument model hesitated on, to train the next one.
+    @ViewBuilder
+    private var trainingCaptureSettings: some View {
+        let capture = TrainingCapture.shared
+        settingToggle("Save unclear instrument photos", isOn: Binding(
+            get: { capture.isEnabled },
+            set: { capture.isEnabled = $0 }
+        ), tint: SPAIColor.accent)
+        .accessibilityHint("Keeps camera frames where SPAI couldn't name an instrument, to improve the model")
+        Text("Photos stay on this headset until you share them. \(capture.savedCount) saved (up to \(capture.limit)).")
+            .font(.system(size: 13))
+            .foregroundStyle(SPAIText.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        if capture.savedCount > 0 {
+            HStack(spacing: SPAISpacing.s) {
+                Button {
+                    trainingArchive = capture.makeArchive()
+                } label: {
+                    Label("Prepare to share", systemImage: "archivebox")
+                }
+                .buttonStyle(.spai(.tinted(SPAIColor.accent)))
+                if let trainingArchive {
+                    ShareLink(item: trainingArchive) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.spai(.tinted(SPAIColor.accent)))
+                }
+                Button(role: .destructive) {
+                    capture.deleteAll()
+                    trainingArchive = nil
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+                .buttonStyle(.spai(.tinted(SPAIColor.warning)))
+            }
+        }
+    }
+
     // MARK: - Detection
 
     private var detectionSection: some View {
@@ -169,6 +218,8 @@ struct SettingsView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(SPAIText.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            trainingCaptureSettings
 
             sectionDivider
             sectionTitle("Before a session")
