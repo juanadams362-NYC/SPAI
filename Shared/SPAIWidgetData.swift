@@ -185,9 +185,9 @@ nonisolated enum WidgetNames {
 
 /// Reads and writes the snapshot in the App Group's shared defaults.
 nonisolated enum WidgetSnapshotStore {
-    static var defaults: UserDefaults? { UserDefaults(suiteName: SPAIWidgetShared.appGroup) }
+    static var sharedDefaults: UserDefaults? { UserDefaults(suiteName: SPAIWidgetShared.appGroup) }
 
-    static func load(from defaults: UserDefaults? = defaults) -> WidgetSnapshot {
+    static func load(from defaults: UserDefaults? = WidgetSnapshotStore.sharedDefaults) -> WidgetSnapshot {
         guard let data = defaults?.data(forKey: SPAIWidgetShared.snapshotKey),
               let snapshot = try? JSONDecoder.widget.decode(WidgetSnapshot.self, from: data)
         else { return .empty }
@@ -195,7 +195,7 @@ nonisolated enum WidgetSnapshotStore {
     }
 
     @discardableResult
-    static func save(_ snapshot: WidgetSnapshot, to defaults: UserDefaults? = defaults) -> Bool {
+    static func save(_ snapshot: WidgetSnapshot, to defaults: UserDefaults? = WidgetSnapshotStore.sharedDefaults) -> Bool {
         guard let defaults, let data = try? JSONEncoder.widget.encode(snapshot) else { return false }
         defaults.set(data, forKey: SPAIWidgetShared.snapshotKey)
         return true

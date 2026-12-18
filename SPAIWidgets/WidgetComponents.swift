@@ -76,17 +76,16 @@ struct StatusLine: View {
     var font: Font = WidgetType.body
 
     var body: some View {
-        let (icon, text, color) = content
         Label {
-            Text(text).lineLimit(2).minimumScaleFactor(0.85)
+            Text(content.text).lineLimit(2).minimumScaleFactor(0.85)
         } icon: {
-            Image(systemName: icon)
+            Image(systemName: content.icon)
         }
         .font(font)
-        .foregroundStyle(color)
+        .foregroundStyle(content.color)
     }
 
-    private var content: (String, String, Color) {
+    private var content: (icon: String, text: String, color: Color) {
         let next = snapshot.nextStationTitle ?? ""
         switch snapshot.phase {
         case .halted:   return ("exclamationmark.octagon.fill", "Stopped at \(next)", palette.critical)

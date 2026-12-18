@@ -49,11 +49,6 @@ struct WidgetStyleIntent: WidgetConfigurationIntent {
     var appearance: WidgetAppearance
 
     init() {}
-
-    init(glass: WidgetGlass, appearance: WidgetAppearance) {
-        self.glass = glass
-        self.appearance = appearance
-    }
 }
 
 // MARK: - Palette
