@@ -81,6 +81,17 @@ export class Store {
   }
 
   getOrg(orgId) { return this.one('SELECT * FROM orgs WHERE id = ?', orgId); }
+
+  // The operator's controls over a school's access. Only fields given change.
+  async setAccess(orgId, { plan, access_until, suspended, max_learners, max_headsets }) {
+    const sets = [], args = [];
+    const put = (col, v) => { if (v !== undefined) { sets.push(`${col} = ?`); args.push(v); } };
+    put('plan', plan); put('access_until', access_until);
+    put('suspended', suspended === undefined ? undefined : (suspended ? 1 : 0));
+    put('max_learners', max_learners); put('max_headsets', max_headsets);
+    if (sets.length) await this.write(`UPDATE orgs SET ${sets.join(', ')} WHERE id = ?`, ...args, orgId);
+    return this.getOrg(orgId);
+  }
   listOrgs() { return this.all(`SELECT * FROM orgs ${byNameNocase}`); }
 
   // ---- instructors ---------------------------------------------------------
@@ -442,8 +453,9 @@ export class Store {
   // ---- roll-ups for the instructor dashboard -----------------------------------
 
   async overview(orgId) {
-    const [learners, sessionsAll, devices] = await Promise.all([
+    const [learners, sessionsAll, devices, team, protocol] = await Promise.all([
       this.listLearners(orgId), this.listSessions(orgId, null, 5000), this.listDevices(orgId),
+      this.listInstructors(orgId), this.getProtocol(orgId),
     ]);
     const sessions = sessionsAll.filter((s) => s.mode === 'assessed');
     const byLearner = {};
@@ -461,9 +473,13 @@ export class Store {
         latest_verdict: latest ? latest.verdict : null,
         latest_verdict_label: latest ? latest.verdict_label : 'No runs yet',
         best_score: completedScores.length ? Math.max(...completedScores) : null,
+        first_score: completedScores.length ? completedScores[0] : null,
+        average_score: completedScores.length ? Math.round(completedScores.reduce((x, y) => x + y, 0) / completedScores.length) : null,
+        completed_runs: completedScores.length,
         scores: runs.map((r) => r.score).slice(-12),
         competent: runs.some((r) => r.verdict === scoring.VERDICT_COMPETENT && r.identity === 'verified'),
         unconfirmed_runs: runs.filter((r) => r.identity !== 'verified').length,
+        skills: scoring.stationSkills(runs),
       };
     });
 
@@ -478,6 +494,7 @@ export class Store {
     for (const k of scoring.STATIONS) if (trouble[k] && (hardest === null || trouble[k] > trouble[hardest])) hardest = k;
 
     const completed = sessions.filter((s) => s.completed);
+    const realLearners = new Set(learners.filter((l) => !l.is_demo).map((l) => l.id));
     return {
       learners: learners.length,
       learners_with_runs: roster.filter((r) => r.runs).length,
@@ -491,6 +508,14 @@ export class Store {
       roster,
       has_demo_data: learners.some((l) => l.is_demo),
       headsets: devices.length,
+      // For the admin's "get your class ready" checklist.
+      setup: {
+        team: team.filter((m) => !m.disabled).length,
+        learners: learners.filter((l) => !l.is_demo).length,
+        headsets: devices.length,
+        protocol_customized: Boolean(protocol),
+        first_run: sessions.some((s) => s.learner_id && realLearners.has(s.learner_id)),
+      },
     };
   }
 

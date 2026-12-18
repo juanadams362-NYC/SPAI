@@ -136,6 +136,7 @@ ul.plain li::before { content: "→"; position: absolute; left: 0; color: var(--
 .ev i { width: 9px; height: 9px; border-radius: 50%; background: var(--ash); margin-top: 7px; }
 .ev.contamination i, .ev.send_back i, .ev.count_mismatch i { background: var(--bad); }
 .ev.station_complete i { background: var(--good); } .ev.redo i { background: var(--warn); }
+.ev.manual_override i { background: var(--warn); }
 .ded { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .ded:last-child { border: 0; } .ded b { font: 500 15px var(--f-mono); color: var(--bad); }
 .score { font: 800 84px/1 var(--f-display); font-stretch: 112%; }
@@ -167,6 +168,28 @@ textarea { resize: vertical; min-height: 62px; line-height: 1.45; }
 .flag { font: 500 11px var(--f-mono); color: var(--warn); letter-spacing: .06em; }
 .linkbox { font: 400 13px var(--f-mono); word-break: break-all; background: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; padding: 12px; }
 .readonly { opacity: .75; pointer-events: none; }
+
+/* Skills: one dot per station, the same four shapes everywhere. Shape as
+   well as colour, so it reads in print and for colour-blind teachers. */
+.skill { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: middle; }
+.skill.mastered { background: var(--good); }
+.skill.developing { background: linear-gradient(90deg, var(--warn) 50%, transparent 50%); border: 1.5px solid var(--warn); }
+.skill.needs_work { border: 2px solid var(--bad); }
+.skill.not_yet { width: 6px; height: 6px; background: var(--idle); margin: 4px; }
+table.skills td.c, table.skills th.c { text-align: center; }
+.legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; color: var(--stone); margin: 0 0 16px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.skillrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.skillrow .st .s { display: flex; align-items: center; gap: 8px; }
+
+/* Admin's first-run checklist. */
+.setup { display: grid; gap: 0; margin-top: 8px; }
+.setup .item { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.setup .item:last-child { border-bottom: 0; }
+.setup .tick { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; font: 600 13px var(--f-mono); color: var(--ash); }
+.setup .done .tick { background: var(--good); border-color: var(--good); color: var(--ink); }
+.setup .done b { color: var(--stone); font-weight: 500; text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.setup .item small { display: block; color: var(--ash); font-size: 14px; margin-top: 2px; }
 @media print { .who, nav { display: none !important; } }
 /* Graphite type: sentence case, system font, no spaced capitals. Kept as one
    override block so the rules above stay easy to merge. */
@@ -240,6 +263,31 @@ const whenLong = iso => new Date(iso).toLocaleString(undefined, { dateStyle: 'me
 const clock = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const mins = s => `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 const pill = (verdict, label) => `<span class="pill ${esc(verdict || 'none')}">${esc(label)}</span>`;
+const SKILL_LABEL = { mastered: 'Mastered', developing: 'Developing', needs_work: 'Needs work', not_yet: 'Not yet' };
+const dot = (level, title) => `<i class="skill ${esc(level)}" role="img" aria-label="${esc((title ? title + ': ' : '') + SKILL_LABEL[level])}" title="${esc((title ? title + ': ' : '') + SKILL_LABEL[level])}"></i>`;
+const LEGEND = `<p class="legend">${['mastered', 'developing', 'needs_work', 'not_yet'].map(l => `<span>${dot(l)} ${SKILL_LABEL[l]}</span>`).join('')}</p>`;
+
+/* What an admin does once, in order. Disappears when everything is done,
+   and never shows to instructors, who don't need to set anything up. */
+function setupChecklist(o) {
+  const s = o.setup;
+  if (!isAdmin() || !s) return '';
+  const steps = [
+    { done: s.team > 1, title: 'Invite your instructors', detail: 'They see the class and run sessions. You stay the admin.', href: '#team', cta: 'Team' },
+    { done: s.learners > 0, title: 'Add your students', detail: 'Paste the class list. Each student gets a 4-digit PIN card to print.', href: '#class-add', cta: 'Add students' },
+    { done: s.headsets > 0, title: 'Connect your headsets', detail: 'Show a pairing code here, type it into each Vision Pro once.', href: '#headsets', cta: 'Headsets' },
+    { done: s.protocol_customized, title: 'Check the procedure', detail: 'SPAI starts with a standard script. Put it in your program’s words, count sheet and pass mark.', href: '#protocol', cta: 'Protocol' },
+    { done: s.first_run, title: 'Run your first session', detail: 'A student signs in on a headset and finishes a run. It shows up here a moment later.', href: null, cta: null },
+  ];
+  const left = steps.filter(x => !x.done).length;
+  let hidden = false; try { hidden = localStorage.getItem('spai-setup-hidden') === status.organization.id; } catch (e) {}
+  if (!left || hidden) return '';
+  return `<section class="card" id="setup"><div class="headrow"><div><p class="eyebrow">${5 - left} of 5 done</p><h2 style="margin:0">Get your class ready</h2></div><span class="sp"></span>
+      <button class="btn" id="hidesetup" type="button">Hide</button></div>
+    <div class="setup">${steps.map((x, i) => `<div class="item ${x.done ? 'done' : ''}"><span class="tick" aria-hidden="true">${x.done ? '✓' : i + 1}</span>
+      <div><b>${x.title}</b><small>${x.detail}</small></div>
+      ${!x.done && x.href ? `<a class="btn" href="${x.href}">${x.cta}</a>` : `<span class="muted" style="font-size:14px">${x.done ? 'Done' : ''}</span>`}</div>`).join('')}</div></section>`;
+}
 
 function spark(scores) {
   if (!scores || scores.length < 2) return '<span class="muted">—</span>';
@@ -307,7 +355,9 @@ async function viewClass() {
   const o = await api('/instructor/api/overview');
   const maxIssues = Math.max(1, ...o.station_trouble.map(s => s.issues));
   const banners = [];
-  if (!o.headsets) banners.push(`<div class="banner"><span><b>No headsets connected yet.</b> ${isAdmin() ? 'Connect one so students can sign in and their runs come here.' : 'Ask your admin to connect your program’s headsets.'}</span><span class="sp"></span>${isAdmin() ? '<a class="btn" href="#headsets">Connect a headset</a>' : ''}</div>`);
+  // The admin's checklist already covers this; the banner is for instructors.
+  const checklist = setupChecklist(o);
+  if (!o.headsets && !checklist) banners.push(`<div class="banner"><span><b>No headsets connected yet.</b> ${isAdmin() ? 'Connect one so students can sign in and their runs come here.' : 'Ask your admin to connect your program’s headsets.'}</span><span class="sp"></span>${isAdmin() ? '<a class="btn" href="#headsets">Connect a headset</a>' : ''}</div>`);
   if (o.has_demo_data) banners.push(`<div class="banner"><span><b>Sample data.</b> The "Sample cohort" learners and their runs are invented, for demonstration.</span><span class="sp"></span>${isAdmin() ? '<button class="btn" id="rmdemo">Remove sample data</button>' : ''}</div>`);
 
   const rows = o.roster.map(r => `<tr class="link" data-id="${esc(r.id)}" tabindex="0">
@@ -316,10 +366,15 @@ async function viewClass() {
       <td class="num">${r.latest_score ?? '—'}</td><td class="num">${r.best_score ?? '—'}</td>
       <td class="num">${r.runs}</td><td>${spark(r.scores)}</td><td class="muted">${when(r.last_run_at)}</td></tr>`).join('');
 
-  main.innerHTML = `${banners.join('')}
+  const stationTitles = (o.station_trouble || []).map(s => s.title);
+  const skillRows = o.roster.filter(r => r.runs).map(r => `<tr class="link" data-id="${esc(r.id)}" tabindex="0"><td class="name">${esc(r.name)}<small>${esc(r.cohort || 'No cohort')}</small></td>
+      ${(r.skills || []).map(k => `<td class="c">${dot(k.level, k.title)}</td>`).join('')}
+      <td class="num">${(r.skills || []).filter(k => k.level === 'mastered').length} / 5</td></tr>`).join('');
+
+  main.innerHTML = `${renewalBanner()}${checklist}${banners.join('')}
     <section><p class="eyebrow">${esc(status.organization.name)}</p>
       <div class="headrow"><h1><span class="thin">Who's ready,</span>who needs a hand.</h1><span class="sp"></span>
-        <div class="actions"><a class="btn" href="/instructor/api/export.csv">Export CSV</a></div></div></section>
+        <div class="actions"><a class="btn" href="/instructor/api/gradebook.csv" title="One row per student, for your gradebook or LMS">Gradebook CSV</a><a class="btn" href="/instructor/api/export.csv" title="Every run, one row each">All runs CSV</a></div></div></section>
     <section><div class="stats">
       <div class="stat"><div class="n">${o.learners_competent}<small> / ${o.learners}</small></div><div class="l">Learners competent</div></div>
       <div class="stat"><div class="n">${o.sessions}</div><div class="l">Assessed runs</div></div>
@@ -337,12 +392,17 @@ async function viewClass() {
           <div class="field"><label for="cohort">Cohort or class</label><input id="cohort" type="text" maxlength="60" placeholder="Fall 2026 · Section A"></div>
           <button class="btn solid">Add and print PINs</button><p class="msg" id="addmsg" role="status"></p></form></div>
     </section>
+    ${skillRows ? `<section><h2>Skills, station by station</h2>
+      <p class="lede" style="margin:-6px 0 16px;font-size:15px">Mastered means the last two tries at that station were clean. Use it to decide who's ready to sign off, and what to demonstrate again.</p>
+      ${LEGEND}<div class="tablewrap"><table class="skills"><thead><tr><th>Learner</th>${stationTitles.map(t => `<th class="c">${esc(t)}</th>`).join('')}<th class="num">Mastered</th></tr></thead><tbody>${skillRows}</tbody></table></div></section>` : ''}
     <section><h2>Roster</h2>
       ${o.roster.length ? `<div class="tablewrap"><table><thead><tr><th>Learner</th><th>Latest result</th><th class="num">Latest</th><th class="num">Best</th><th class="num">Runs</th><th>Trend</th><th>Last run</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : '<div class="card empty">No learners yet. Add your class above; each gets a 4-digit PIN to sign in on any of your headsets.</div>'}
     </section>`;
 
   main.querySelectorAll('tr.link').forEach(tr => { const go = () => location.hash = 'learner/' + tr.dataset.id; tr.onclick = go; tr.onkeydown = e => e.key === 'Enter' && go(); });
+  const hs = $('#hidesetup'); if (hs) hs.onclick = () => { try { localStorage.setItem('spai-setup-hidden', status.organization.id); } catch (e) {} $('#setup').remove(); };
+  if (location.hash === '#class-add') { $('#names').focus(); $('#names').scrollIntoView({ block: 'center' }); }
   $('#add').onsubmit = async e => {
     e.preventDefault();
     try {
@@ -356,9 +416,11 @@ async function viewClass() {
 
 /* ---------------- learner ---------------- */
 async function viewLearner(id) {
-  const { learner, sessions } = await api('/instructor/api/learners/' + encodeURIComponent(id));
+  const { learner, sessions, skills } = await api('/instructor/api/learners/' + encodeURIComponent(id));
   const assessed = sessions.filter(s => s.mode === 'assessed');
   const competent = assessed.some(s => s.verdict === 'competent' && s.identity === 'verified');
+  // Completed assessed runs, oldest first: how far they've come.
+  const done = assessed.filter(s => s.completed).slice().reverse();
   const rows = sessions.map(s => `<tr class="link" data-id="${esc(s.id)}" tabindex="0"><td>${whenLong(s.started_at)}</td>
     <td>${pill(s.verdict, s.verdict_label)}${s.identity !== 'verified' ? ' <span class="flag">PIN not confirmed</span>' : ''}</td>
     <td class="num">${s.score}</td><td class="num">${s.stations_completed} / 5</td><td class="num">${s.contamination_count}</td><td class="num">${mins(s.duration_s)}</td></tr>`).join('');
@@ -371,8 +433,11 @@ async function viewLearner(id) {
       <div class="stat"><div class="n">${competent ? 'Yes' : 'Not yet'}</div><div class="l">Shown competent</div></div>
       <div class="stat"><div class="n">${assessed.length}</div><div class="l">Assessed runs</div></div>
       <div class="stat"><div class="n">${assessed.length ? Math.max(...assessed.map(s => s.score)) : '—'}</div><div class="l">Best score</div></div>
+      <div class="stat"><div class="n">${done.length > 1 ? `${done.at(-1).score - done[0].score >= 0 ? '+' : ''}${done.at(-1).score - done[0].score}` : '—'}</div><div class="l">${done.length > 1 ? `Since first run (${done[0].score} → ${done.at(-1).score}), ${when(done[0].started_at)} to ${when(done.at(-1).started_at)}` : 'Progress, after two completed runs'}</div></div>
       <div class="stat"><div class="n">${spark(assessed.map(s => s.score).reverse())}</div><div class="l">Score, oldest to newest</div></div>
     </div></section>
+    ${skills && skills.some(k => k.attempts) ? `<section><h2>Skills</h2>${LEGEND}<div class="skillrow">${skills.map(k => `<div class="st"><div class="k">${STATION_NUM[k.station] || ''}</div><div class="t">${esc(k.title)}</div>
+        <div class="s">${dot(k.level)} ${SKILL_LABEL[k.level]}${k.attempts ? ` · ${k.attempts} tr${k.attempts === 1 ? 'y' : 'ies'}` : ''}</div></div>`).join('')}</div></section>` : ''}
     <section><h2>Runs</h2>${sessions.length ? `<div class="tablewrap"><table><thead><tr><th>When</th><th>Result</th><th class="num">Score</th><th class="num">Stations</th><th class="num">Contamination</th><th class="num">Time</th></tr></thead><tbody>${rows}</tbody></table></div>`
       : '<div class="card empty">No runs yet. They appear here as soon as this learner finishes an assessed run on a headset.</div>'}</section>`;
   main.querySelectorAll('tr.link').forEach(tr => { const go = () => location.hash = 'run/' + tr.dataset.id; tr.onclick = go; tr.onkeydown = e => e.key === 'Enter' && go(); });
@@ -395,9 +460,11 @@ async function viewRun(id) {
   const stations = (r.stations || []).map(st => {
     const issues = [st.contamination && `${st.contamination} contamination`, st.send_back && `${st.send_back} sent back`,
                     st.count_mismatch && `${st.count_mismatch} count mismatch`, st.redo && `${st.redo} redo`].filter(Boolean);
+    // Not a fault, but the teacher should know the camera didn't see it.
+    const byHand = st.overrides ? `<div class="s" style="color:var(--warn);margin-top:6px">${st.overrides} step${st.overrides === 1 ? '' : 's'} confirmed by hand</div>` : '';
     const cls = !st.completed ? 'todo' : st.clean ? 'clean' : 'issue';
     return `<div class="st ${cls}"><div class="k">${STATION_NUM[st.station] || ''}</div><div class="t">${esc(st.title)}</div>
-      <div class="s">${!st.completed ? 'Not completed' : st.clean ? 'Clean' : esc(issues.join(' · '))}</div></div>`;
+      <div class="s">${!st.completed ? 'Not completed' : st.clean ? 'Clean' : esc(issues.join(' · '))}</div>${byHand}</div>`;
   }).join('');
   main.innerHTML = `<section><a class="crumb" href="${s.learner_id ? '#learner/' + encodeURIComponent(s.learner_id) : '#class'}">← ${esc(s.learner_name)}</a>
       ${s.identity !== 'verified' ? '<div class="banner warn"><span><b>PIN not confirmed.</b> This run was started offline and the PIN entered didn’t match when it arrived. It doesn’t count toward competency.</span></div>' : ''}
@@ -548,15 +615,34 @@ async function viewPrivacy() {
       <div class="card"><h2>Erasing and exporting</h2>${list([p.erasure, p.export])}</div></section>`;
 }
 
+/* ---------------- access ended ---------------- */
+// The school can still sign in and take its records with it. Nothing else.
+function viewAccessEnded() {
+  main.innerHTML = `<section><p class="eyebrow">${esc(status.organization.name)}</p>
+      <h1><span class="thin">SPAI access</span>${status.access.reason === 'suspended' ? 'is paused.' : 'has ended.'}</h1>
+      <p class="lede">${esc(status.access.message)} Headsets keep any finished runs and send them once access is back.</p></section>
+    <section class="card"><h2>Take your records</h2>
+      <p class="muted" style="margin-top:0">Exports keep working while access is off.</p>
+      <div class="actions"><a class="btn solid" href="/instructor/api/gradebook.csv">Gradebook (CSV)</a><a class="btn" href="/instructor/api/export.csv">Every run (CSV)</a></div></section>`;
+}
+
+function renewalBanner() {
+  const a = status.access;
+  if (!a || !a.active || a.days_left === null || a.days_left === undefined || a.days_left > 30) return '';
+  return `<div class="banner warn"><span><b>SPAI access ends on ${esc(a.access_until)}</b> (${a.days_left} day${a.days_left === 1 ? '' : 's'} left). ${isAdmin() ? 'Contact SPAI to renew; nothing is deleted if it lapses.' : 'Your admin can renew it.'}</span></div>`;
+}
+
 /* ---------------- router ---------------- */
 async function render() {
-  const [view, id] = (location.hash.slice(1) || 'class').split('/');
+  let [view, id] = (location.hash.slice(1) || 'class').split('/');
+  if (view === 'class-add') view = 'class';
   if (view === 'invite' && id) { $('#nav').hidden = $('#who').hidden = $('#signout').hidden = true; return viewInvite(decodeURIComponent(id)); }
   $('#nav').hidden = $('#who').hidden = $('#signout').hidden = !signedIn;
   if (!signedIn) return viewSignIn();
   $('#who').innerHTML = `<b>${esc(status.instructor.name)}</b><br>${esc(status.organization.name)}`;
   document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.dataset.view === (view === 'learner' || view === 'run' ? 'class' : view) ? 'page' : 'false'));
   main.onclick = null;
+  if (status.access && !status.access.active) { $('#nav').hidden = true; return viewAccessEnded(); }
   try {
     if (view === 'learner' && id) await viewLearner(decodeURIComponent(id));
     else if (view === 'run' && id) await viewRun(decodeURIComponent(id));

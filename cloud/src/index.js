@@ -17,6 +17,8 @@ import * as sec from './security.js';
 import * as protocol from './protocol.js';
 import * as instruments from './instruments.js';
 import * as compliance from './compliance.js';
+import * as scoring from './scoring.js';
+import * as access from './access.js';
 import * as demo from './demo.js';
 import { STATION_SCRIPTS, SYSTEM_PROMPT, buildContext, askLLM, LLMError } from './ask.js';
 import DASHBOARD from './instructor.html';
@@ -119,17 +121,29 @@ const clientAddress = (request) => request.headers.get('cf-connecting-ip') || 'u
 
 // ---- who is calling -------------------------------------------------------------
 
-async function currentDevice(ctx) {
+// 402 = the school's access ended or was paused. Headsets show that instead
+// of "offline", keep their finished runs, and send them once access is back.
+async function requireActiveSchool(ctx, orgId) {
+  const a = access.accessOf(await ctx.store.getOrg(orgId));
+  if (!a.active) fail(402, access.endedMessage(a));
+  return a;
+}
+
+async function currentDevice(ctx, { allowEnded = false } = {}) {
   const auth = ctx.request.headers.get('authorization') || '';
   const token = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
   const device = await ctx.store.deviceForToken(token);
   if (!device) fail(401, "This headset isn't connected to a school, or was disconnected. Pair it again from Settings.");
+  if (!allowEnded) await requireActiveSchool(ctx, device.org_id);
   return device;
 }
 
-async function currentInstructor(ctx) {
+// allowEnded: what a school can still do after its access ends. Sign in,
+// export its records and delete them. Its data is its own.
+async function currentInstructor(ctx, { allowEnded = false } = {}) {
   const who = await ctx.store.instructorForLogin(cookies(ctx.request)[COOKIE]);
   if (!who) fail(401, 'Sign in to the instructor dashboard first.');
+  if (!allowEnded) await requireActiveSchool(ctx, who.org_id);
   // Requests that change something must come from this site's own pages.
   // The cookie is SameSite=Strict as well; this is the second lock.
   if (!['GET', 'HEAD', 'OPTIONS'].includes(ctx.request.method)) {
@@ -139,8 +153,8 @@ async function currentInstructor(ctx) {
   return who;
 }
 
-async function requireAdmin(ctx) {
-  const who = await currentInstructor(ctx);
+async function requireAdmin(ctx, opts = {}) {
+  const who = await currentInstructor(ctx, opts);
   if (who.role !== 'admin') fail(403, "Only an admin can do that. Ask your program's SPAI admin.");
   return who;
 }
@@ -228,7 +242,7 @@ route('GET', '/device/me', async (ctx) => {
 });
 
 route('DELETE', '/device/me', async (ctx) => {
-  const d = await currentDevice(ctx);
+  const d = await currentDevice(ctx, { allowEnded: true });
   await ctx.store.revokeDevice(d.org_id, d.id);
   await ctx.store.audit(d.org_id, `headset:${d.name}`, 'headset disconnected itself', d.name);
   return json({ disconnected: true });
@@ -417,7 +431,10 @@ route('GET', '/instructor/status', async (ctx) => {
   const who = await ctx.store.instructorForLogin(cookies(ctx.request)[COOKIE]);
   if (!who) return json({ signed_in: false });
   const org = (await ctx.store.getOrg(who.org_id)) || {};
-  return json({ signed_in: true, instructor: { id: who.id, name: who.name, email: who.email, role: who.role }, organization: { id: org.id, name: org.name } });
+  const a = access.accessOf(org);
+  return json({ signed_in: true, instructor: { id: who.id, name: who.name, email: who.email, role: who.role },
+    organization: { id: org.id, name: org.name },
+    access: { ...a, message: a.active ? null : access.endedMessage(a) } });
 });
 
 route('POST', '/instructor/login', async (ctx) => {
@@ -474,7 +491,7 @@ async function learnerOr404(ctx, who, id) {
 }
 
 route('POST', `${API}/account/password`, async (ctx) => {
-  const who = await currentInstructor(ctx);
+  const who = await currentInstructor(ctx, { allowEnded: true });
   const b = V.obj(await readJson(ctx.request));
   try {
     await ctx.store.setPassword(who.id, V.str(b, 'current', { max: 200 }), V.str(b, 'new', { max: 200 }));
@@ -496,6 +513,14 @@ route('POST', `${API}/learners`, async (ctx) => {
   const names = V.list(b, 'names', 200);
   if (!names.length) fail(422, 'names needs at least one entry.');
   const cohort = V.str(b, 'cohort', { max: 60, required: false, def: '' });
+  const plan = access.accessOf(await ctx.store.getOrg(who.org_id));
+  if (plan.max_learners !== null) {
+    const have = (await ctx.store.listLearners(who.org_id)).filter((l) => !l.is_demo).length;
+    const adding = names.filter((n) => typeof n === 'string' && n.trim()).length;
+    if (have + adding > plan.max_learners) {
+      fail(403, `Your plan covers ${plan.max_learners} students and you have ${have}. Remove some, or contact SPAI to add more.`);
+    }
+  }
   const added = [];
   for (const name of names) {
     if (typeof name !== 'string') fail(422, 'names must be text.');
@@ -509,7 +534,9 @@ route('POST', `${API}/learners`, async (ctx) => {
 route('GET', `${API}/learners/:id`, async (ctx) => {
   const who = await currentInstructor(ctx);
   const learner = await learnerOr404(ctx, who, ctx.params.id);
-  return json({ learner, sessions: await ctx.store.listSessions(who.org_id, learner.id) });
+  const sessions = await ctx.store.listSessions(who.org_id, learner.id);
+  const assessedOldestFirst = sessions.filter((s) => s.mode === 'assessed').reverse();
+  return json({ learner, sessions, skills: scoring.stationSkills(assessedOldestFirst) });
 });
 
 route('POST', `${API}/learners/:id/reset-pin`, async (ctx) => {
@@ -521,7 +548,7 @@ route('POST', `${API}/learners/:id/reset-pin`, async (ctx) => {
 });
 
 route('DELETE', `${API}/learners/:id`, async (ctx) => {
-  const who = await requireAdmin(ctx);
+  const who = await requireAdmin(ctx, { allowEnded: true });
   const learner = await learnerOr404(ctx, who, ctx.params.id);
   await ctx.store.deleteLearner(who.org_id, learner.id);
   await audit(ctx, who, 'erased a learner and their runs', learner.name);
@@ -529,7 +556,7 @@ route('DELETE', `${API}/learners/:id`, async (ctx) => {
 });
 
 route('GET', `${API}/learners/:id/export`, async (ctx) => {
-  const who = await currentInstructor(ctx);
+  const who = await currentInstructor(ctx, { allowEnded: true });
   const learner = await learnerOr404(ctx, who, ctx.params.id);
   const sessions = await ctx.store.learnerRecord(who.org_id, learner.id);
   await audit(ctx, who, "exported a learner's record", learner.name);
@@ -546,7 +573,7 @@ route('GET', `${API}/sessions/:id`, async (ctx) => {
 });
 
 route('DELETE', `${API}/sessions/:id`, async (ctx) => {
-  const who = await requireAdmin(ctx);
+  const who = await requireAdmin(ctx, { allowEnded: true });
   if (!(await ctx.store.deleteSession(who.org_id, ctx.params.id))) fail(404, "That run doesn't exist.");
   await audit(ctx, who, 'deleted a run', ctx.params.id);
   return json({ deleted: true });
@@ -560,7 +587,7 @@ const csvField = (v) => {
 };
 
 route('GET', `${API}/export.csv`, async (ctx) => {
-  const who = await currentInstructor(ctx);
+  const who = await currentInstructor(ctx, { allowEnded: true });
   const header = ['learner', 'cohort', 'date', 'result', 'score', 'completed', 'stations_completed',
     'contamination_events', 'duration_minutes', 'identity', 'instruments_recognised', 'headset', 'run_id'];
   const cohorts = Object.fromEntries((await ctx.store.listLearners(who.org_id)).map((l) => [l.id, l.cohort]));
@@ -572,6 +599,23 @@ route('GET', `${API}/export.csv`, async (ctx) => {
   await audit(ctx, who, 'exported all runs as CSV');
   const text = [header, ...rows].map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
   return new Response(text, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="spai-runs.csv"' } });
+});
+
+// One row per learner, for a school's own gradebook or LMS: where each
+// student stands now, how far they've come, and every station's skill level.
+route('GET', `${API}/gradebook.csv`, async (ctx) => {
+  const who = await currentInstructor(ctx, { allowEnded: true });
+  const o = await ctx.store.overview(who.org_id);
+  const header = ['learner', 'cohort', 'competent', 'assessed_runs', 'completed_runs', 'first_score', 'latest_score',
+    'best_score', 'average_score', 'stations_mastered', ...scoring.STATIONS.map((k) => `skill_${k}`), 'last_run', 'learner_id'];
+  const rows = o.roster.filter((r) => !r.is_demo).map((r) => [
+    safeCell(r.name), safeCell(r.cohort || ''), r.competent ? 'yes' : 'no', r.runs, r.completed_runs,
+    r.first_score ?? '', r.latest_score ?? '', r.best_score ?? '', r.average_score ?? '',
+    r.skills.filter((k) => k.level === 'mastered').length, ...r.skills.map((k) => k.label), r.last_run_at || '', r.id,
+  ]);
+  await audit(ctx, who, 'exported the gradebook as CSV');
+  const text = [header, ...rows].map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
+  return new Response(text, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="spai-gradebook.csv"' } });
 });
 
 route('DELETE', `${API}/demo`, async (ctx) => {
@@ -612,6 +656,10 @@ route('GET', `${API}/headsets`, async (ctx) => {
 
 route('POST', `${API}/headsets/pairing-code`, async (ctx) => {
   const who = await requireAdmin(ctx);
+  const plan = access.accessOf(await ctx.store.getOrg(who.org_id));
+  if (plan.max_headsets !== null && (await ctx.store.listDevices(who.org_id)).length >= plan.max_headsets) {
+    fail(403, `Your plan covers ${plan.max_headsets} headset${plan.max_headsets === 1 ? '' : 's'}, and they're all connected. Disconnect one, or contact SPAI to add more.`);
+  }
   const code = await ctx.store.createPairingCode(who.org_id);
   await audit(ctx, who, 'created a headset pairing code');
   // Shown with this server's address, which the headset also needs.
@@ -692,7 +740,7 @@ route('GET', '/operator/orgs', async (ctx) => {
     const [people, learners, headsets] = await Promise.all([
       ctx.store.listInstructors(org.id), ctx.store.listLearners(org.id), ctx.store.listDevices(org.id),
     ]);
-    out.push({ ...org, instructors: people.length, admins: people.filter((p) => p.role === 'admin' && !p.disabled).length,
+    out.push({ ...org, access: access.accessOf(org), instructors: people.length, admins: people.filter((p) => p.role === 'admin' && !p.disabled).length,
       learners: learners.length, headsets: headsets.length, has_demo_data: learners.some((l) => l.is_demo) });
   }
   return json({ orgs: out });
@@ -708,6 +756,35 @@ route('POST', '/operator/orgs', async (ctx) => {
     token = await ctx.store.createInvite(org.id, V.str(b, 'admin_email', { max: 200 }), 'admin');
   } catch (e) { storeFail(e); }
   return json({ org, link: `${ctx.url.origin}/instructor#invite/${token}`, expires_in_days: 7 });
+});
+
+// Juan's controls: a school's plan, the last day of its access, its limits,
+// and a switch to pause it now. Send only what changes.
+route('PATCH', '/operator/orgs/:id/access', async (ctx) => {
+  requireOperator(ctx);
+  const org = await ctx.store.getOrg(ctx.params.id);
+  if (!org) fail(404, 'No organization with that id.');
+  const b = V.obj(await readJson(ctx.request));
+  const limit = (k) => {
+    if (!(k in b)) return undefined;
+    if (b[k] === null) return null;
+    if (!Number.isInteger(b[k]) || b[k] < 0 || b[k] > 100000) fail(422, `${k} must be a whole number, or null for no limit.`);
+    return b[k];
+  };
+  const change = {
+    plan: 'plan' in b ? V.str(b, 'plan', { max: 40, pattern: /^[a-z0-9][a-z0-9 _-]*$/i }) : undefined,
+    access_until: undefined,
+    suspended: 'suspended' in b ? Boolean(b.suspended) : undefined,
+    max_learners: limit('max_learners'),
+    max_headsets: limit('max_headsets'),
+  };
+  if ('access_until' in b) {
+    try { change.access_until = access.parseDate(b.access_until); } catch (e) { fail(422, e.message); }
+  }
+  const updated = await ctx.store.setAccess(org.id, change);
+  const detail = Object.entries(change).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`).join(', ');
+  await ctx.store.audit(org.id, 'operator', 'access changed', detail);
+  return json({ org: updated, access: access.accessOf(updated) });
 });
 
 route('DELETE', '/operator/orgs/:id', async (ctx) => {

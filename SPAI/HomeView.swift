@@ -178,6 +178,7 @@ struct HomeView: View {
         case .unpaired:    return "Not connected to a school"
         case .unreachable: return "Working offline"
         case .outdated:    return "Server needs updating"
+        case .accessEnded: return "School access has ended"
         }
     }
 
@@ -191,6 +192,8 @@ struct HomeView: View {
             return "Practice works without a school. To sign students in and send runs to an instructor, connect this headset."
         case .unreachable:
             return "Signed-in students can still work. Runs are saved on this headset and sent when the server is back."
+        case .accessEnded:
+            return "Students can still practise as guests. Runs already on this headset are kept and sent once your admin renews SPAI."
         case .outdated:
             return "The server is an older version without schools and sign-in. Guidance still works."
         }
@@ -303,6 +306,13 @@ struct HomeView: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
             }
+            // Only after they've picked their own name, and only what this
+            // headset saw: a nudge that SPAI remembers them, not a report.
+            if let last = appModel.history.records(for: learner.id).first {
+                Label(lastRunLine(last), systemImage: "clock.arrow.circlepath")
+                    .font(SPAIFont.caption)
+                    .foregroundStyle(HomeStyle.ash)
+            }
             Text("Enter your 4-digit PIN")
                 .font(.system(size: 15))
                 .foregroundStyle(HomeStyle.stone)
@@ -374,6 +384,14 @@ struct HomeView: View {
                     lineWidth: 1
                 )
         }
+    }
+
+    private func lastRunLine(_ record: SessionRecord) -> String {
+        let when = record.date.formatted(.relative(presentation: .named))
+        let verdict = record.verdict.flatMap(CompetencyResult.Verdict.init(rawValue:))?.label
+            ?? (record.passed ? "Passed" : "Needs practice")
+        if let score = record.score { return "Last run \(when): \(verdict), \(score)" }
+        return "Last run \(when): \(verdict)"
     }
 
     private func press(_ key: String, for learner: Learner) {

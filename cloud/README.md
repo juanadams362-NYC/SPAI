@@ -33,6 +33,9 @@ npm run admin list-orgs
 npm run admin demo                         # Demo School with a sample cohort
 npm run admin live-run -- "Avery Chen"     # a sample run arriving now, for a live demo
 npm run admin backup                       # download a copy of the database
+npm run admin set-access -- --org <id> --until 2027-08-31 --plan standard --learners 60 --headsets 4
+npm run admin pause -- --org <id>          # didn't renew: turn access off now, nothing is deleted
+npm run admin resume -- --org <id>         # turn it back on
 ```
 
 D1 also keeps 7 days of point-in-time history (`wrangler d1 time-travel --help`).
@@ -42,7 +45,7 @@ D1 also keeps 7 days of point-in-time history (`wrangler d1 time-travel --help`)
 ```bash
 npm run db:local     # create the local database
 npm run dev          # http://127.0.0.1:8787, uses .dev.vars
-npm test             # 50 tests, run against the dev server
+npm test             # 69 tests, run against the dev server
 npm run deploy       # apply migrations, then deploy
 ```
 
