@@ -12,6 +12,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 enum BorderState {
     /// Nothing to report. A still, quiet edge.

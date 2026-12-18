@@ -1,0 +1,32 @@
+# Runs the server's test suite on every push and pull request that touches
+# backend/. The models aren't in git, so the detectors run in stub mode; the
+# tests cover sign-in, tenancy, scoring, uploads and the hardening limits.
+name: Backend tests
+
+on:
+  push:
+    paths: ["backend/**", ".github/workflows/backend-tests.yml"]
+  pull_request:
+    paths: ["backend/**", ".github/workflows/backend-tests.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"   # same as the Dockerfile
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      # Everything in requirements.txt except ultralytics, which pulls in
+      # torch (~2 GB) and is only needed when weights are present.
+      - run: pip install $(grep -v -E '^\s*(#|$|ultralytics)' requirements.txt)
+      - run: pytest -q

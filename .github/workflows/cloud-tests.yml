@@ -1,0 +1,35 @@
+# Runs the Cloudflare Worker's test suite against a local `wrangler dev`
+# (local D1, test-only secrets) on every push that touches cloud/.
+name: Cloud server tests
+
+on:
+  push:
+    paths: ["cloud/**", ".github/workflows/cloud-tests.yml"]
+  pull_request:
+    paths: ["cloud/**", ".github/workflows/cloud-tests.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: cloud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-save wrangler@4
+      # Throwaway values for the local test server only; never the real secrets.
+      - run: printf 'OPERATOR_KEY="local-operator-key"\nPIN_PEPPER="local-pin-pepper"\nALLOW_TEST_RESET="1"\n' > .dev.vars
+      - run: npx wrangler d1 migrations apply spai --local
+      - name: Start the local server
+        run: |
+          nohup npx wrangler dev --local --port 8787 > wrangler-dev.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8787/health && exit 0; sleep 2; done
+          cat wrangler-dev.log; exit 1
+      - run: npm test

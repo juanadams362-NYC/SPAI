@@ -30,8 +30,11 @@ struct StatusBarPanel: View {
         .padding(.vertical, SPAISpacing.s + 4)
         .frame(width: 860)
         .spaiPanel(PanelID.statusBar, border: appModel.isHalted ? .critical : .normal)
-        .onReceive(timer) { _ in sessionSeconds += 1 }
-        .onChange(of: appModel.sessionStart) { _, _ in sessionSeconds = 0 }
+        // Read from the session's start time rather than counted up one tick
+        // at a time, so it can't drift, and it stops when the run ends.
+        .onReceive(timer) { _ in updateClock() }
+        .onChange(of: appModel.sessionStart) { _, _ in updateClock() }
+        .onChange(of: appModel.sessionComplete) { _, _ in updateClock() }
     }
 
     private var identityBlock: some View {
@@ -58,7 +61,7 @@ struct StatusBarPanel: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(SPAIColor.primaryBright)
             Text(formattedTime)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .font(.system(size: 16, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(SPAIText.primary)
                 .contentTransition(.numericText())
@@ -72,7 +75,48 @@ struct StatusBarPanel: View {
         .accessibilityLabel("Session time \(sessionSeconds / 60) minutes \(sessionSeconds % 60) seconds")
     }
 
+    private func updateClock() {
+        sessionSeconds = appModel.sessionComplete
+            ? appModel.lastRunDuration
+            : max(0, Int(Date().timeIntervalSince(appModel.sessionStart)))
+    }
+
+    /// A signed-in student is a trainee for the whole run. Letting them
+    /// switch to Supervisor or Observer mid-run threw the run away and
+    /// showed views meant for instructors, so the role only changes for a
+    /// guest (a demo, or an instructor trying things out).
+    @ViewBuilder
     private var roleBlock: some View {
+        if appModel.isSignedIn {
+            roleLabel(chevron: false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Role: \(appModel.role.rawValue)")
+        } else {
+            roleMenu
+        }
+    }
+
+    private func roleLabel(chevron: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "person.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(SPAIColor.accent)
+            Text(appModel.role.rawValue)
+                .font(SPAIFont.label)
+                .foregroundStyle(SPAIText.primary)
+            if chevron {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 11))
+                    .foregroundStyle(SPAIText.tertiary)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background(SPAIColor.surfaceStrong, in: Capsule())
+        .overlay { Capsule().strokeBorder(SPAIColor.hairline, lineWidth: 1) }
+    }
+
+    private var roleMenu: some View {
         Menu {
             ForEach(TechRole.allCases) { role in
                 Button {
@@ -86,21 +130,7 @@ struct StatusBarPanel: View {
                 }
             }
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "person.fill")
-                    .font(.system(size: 13))
-                    .foregroundStyle(SPAIColor.accent)
-                Text(appModel.role.rawValue)
-                    .font(SPAIFont.label)
-                    .foregroundStyle(.white)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 11))
-                    .foregroundStyle(SPAIText.tertiary)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 40)
-            .background(SPAIColor.surfaceStrong, in: Capsule())
-            .overlay { Capsule().strokeBorder(SPAIColor.hairline, lineWidth: 1) }
+            roleLabel(chevron: true)
         }
         .buttonStyle(.plain)
         .spaiHitTarget(cornerRadius: 20)
@@ -148,7 +178,7 @@ struct StatusBarPanel: View {
                     appModel.isSettingsWindowOpen = true
                 }
             } label: {
-                barButtonLabel("Settings", icon: "gearshape.fill", tint: .white)
+                barButtonLabel("Settings", icon: "gearshape.fill", tint: SPAIColor.primary)
             }
             .buttonStyle(.plain)
             .spaiHitTarget(cornerRadius: 14)
@@ -231,7 +261,7 @@ struct StatusBarPanel: View {
         HStack(spacing: 8) {
             Image(systemName: icon).foregroundStyle(tint)
             Text(text)
-                .foregroundStyle(.white)
+                .foregroundStyle(SPAIText.primary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }

@@ -355,7 +355,11 @@ struct ImmersiveView: View {
     /// user, otherwise go and wait where the next action is.
     private func beginGuide() {
         guard appModel.showCompanion else { return }
-        if appModel.hasSeenSpatialTour {
+        // The tour flag is per headset, but a classroom headset changes
+        // hands every session. A signed-in student with no runs saved here
+        // is new to the room, so they get the tour too. (It's skippable.)
+        let newStudent = appModel.learner.map { appModel.history.records(for: $0.id).isEmpty } ?? false
+        if appModel.hasSeenSpatialTour && !newStudent {
             settleGuide()
         } else {
             // The tour ends by pointing at Start Step, so the nudge would
@@ -387,12 +391,19 @@ struct ImmersiveView: View {
         guide.perch(on: PanelID.workflow)
         if appModel.canRunWorkflow && !hasNudgedToStart {
             hasNudgedToStart = true
+            // A returning student hears one thing from their own last runs,
+            // worked out on the headset. Everyone else gets the plain nudge.
+            let welcome = appModel.learner.flatMap { learner in
+                RunInsights.welcomeBack(name: learner.name,
+                                        previous: appModel.history.records(for: learner.id))
+            }
             guide.say(GuideMessage(
-                title: "Ready when you are",
-                text: "Press Start Step and I'll walk you through \(appModel.currentStep.title).",
+                title: welcome == nil ? "Ready when you are" : "Good to see you",
+                text: (welcome.map { $0 + " " } ?? "")
+                    + "Press Start Step and I'll walk you through \(appModel.currentStep.title).",
                 kind: .hint,
-                icon: "play.circle.fill"
-            ), duration: 7)
+                icon: welcome == nil ? "play.circle.fill" : "hand.wave.fill"
+            ), duration: welcome == nil ? 7 : 10)
         }
     }
 

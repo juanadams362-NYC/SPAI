@@ -8,17 +8,17 @@ import SwiftUI
 /// What SPAI can see right now, answered in the order a tech needs it:
 /// are my hands safe, what am I holding, is the room in range.
 ///
-/// Each answer is one line. Detail — inspection checks, individual room
-/// readings — is a tap away, and opens by itself only when something is
-/// actually wrong.
+/// Each answer is one line. Detail — what to check on an instrument — is a
+/// tap away.
+///
+/// There used to be a "Room OK" line here. It was outdoor weather for the
+/// headset's rough location and a hard-coded "positive pressure", shown as
+/// if it were the room. A lab in winter read "Room out of range" all day,
+/// and a reading SPAI can't actually take has no place on a safety panel.
+/// It comes back when a school can feed in its real room sensors.
 struct DetectionPanel: View {
     @Environment(AppModel.self) private var appModel
     let service: DetectionService
-    private let environment = EnvironmentService.shared
-
-    private let positivePressure = true
-
-    @State private var showRoomDetail = false
     @State private var showChecks = false
 
     private var contaminationRisk: Double { service.contaminationRisk }
@@ -84,26 +84,6 @@ struct DetectionPanel: View {
         }
     }
 
-    // MARK: Room
-
-    private var temperatureOK: Bool {
-        environment.temperatureF.map { (68...73).contains($0) } ?? true
-    }
-
-    private var humidityOK: Bool {
-        environment.humidityPct.map { (30...60).contains($0) } ?? true
-    }
-
-    private var roomOK: Bool { temperatureOK && humidityOK && positivePressure }
-
-    private var roomSummary: String {
-        guard roomOK else { return "Room out of range" }
-        var parts: [String] = []
-        if let temperature = environment.temperatureF { parts.append("\(temperature)°F") }
-        if let humidity = environment.humidityPct { parts.append("\(humidity)%") }
-        return parts.isEmpty ? "Room conditions" : "Room OK · " + parts.joined(separator: " · ")
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: SPAISpacing.m) {
             header
@@ -117,16 +97,12 @@ struct DetectionPanel: View {
                 instrumentSection(instrument)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
-
-            divider
-            roomSection
         }
         .padding(SPAISpacing.l)
         .frame(width: 330, alignment: .leading)
         .spaiPanel(PanelID.detection, border: borderState)
         .animation(.easeInOut(duration: 0.4), value: riskHigh)
         .animation(.easeInOut(duration: 0.3), value: service.identifiedInstrument)
-        .animation(.easeInOut(duration: 0.25), value: showRoomDetail)
         .animation(.easeInOut(duration: 0.25), value: showChecks)
         .onChange(of: service.contaminationRisk) { old, new in
             if old < 0.5 && new >= 0.5 && appModel.shouldHaltOnBareHand {
@@ -150,7 +126,6 @@ struct DetectionPanel: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Detection. \(handTitle). Contamination risk \(service.hasResult ? "\(Int(contaminationRisk * 100)) percent" : "not measured"). \(ppeText).")
-        .onAppear { environment.start() }
     }
 
     private var header: some View {
@@ -227,14 +202,14 @@ struct DetectionPanel: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(instrument.certain ? SPAIColor.primaryBright : SPAIText.secondary)
                     .frame(width: 40, height: 40)
-                    .background((instrument.certain ? SPAIColor.primary : Color.white).opacity(0.14),
+                    .background((instrument.certain ? SPAIColor.primary : SPAIText.primary).opacity(0.1),
                                 in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(instrument.held ? "You're holding" : "In view")
                         .spaiEyebrow(SPAIColor.primaryBright)
                     Text(instrument.certain ? instrument.name : "An instrument")
                         .font(SPAIFont.bodyStrong)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(SPAIText.primary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(instrument.info?.summary ?? "Not sure which one — hold it flat and a little closer.")
                         .font(SPAIFont.caption)
@@ -262,7 +237,7 @@ struct DetectionPanel: View {
                                     .padding(.top, 2)
                                 Text(check)
                                     .font(.system(size: 14))
-                                    .foregroundStyle(.white.opacity(0.9))
+                                    .foregroundStyle(Color.ink(0.9))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -280,73 +255,6 @@ struct DetectionPanel: View {
         .accessibilityLabel(instrument.certain
             ? "Instrument: \(instrument.name). \(instrument.info?.summary ?? "")"
             : "An instrument is in view, but SPAI is not sure which one.")
-    }
-
-    // MARK: Room
-
-    private var roomSection: some View {
-        VStack(alignment: .leading, spacing: SPAISpacing.s) {
-            Button {
-                showRoomDetail.toggle()
-            } label: {
-                HStack(spacing: 10) {
-                    LiveDot(color: roomOK ? SPAIColor.safe : SPAIColor.warning, size: 8, animating: !roomOK)
-                        .id(roomOK)
-                    Text(roomSummary)
-                        .font(SPAIFont.label)
-                        .foregroundStyle(SPAIText.primary)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(SPAIText.tertiary)
-                        .rotationEffect(.degrees(showRoomDetail || !roomOK ? 180 : 0))
-                }
-            }
-            .buttonStyle(.plain)
-            .spaiHitTarget()
-            .accessibilityLabel("\(roomSummary). \(showRoomDetail ? "Hide" : "Show") room readings")
-
-            // Opens on its own when a reading is out of range.
-            if showRoomDetail || !roomOK {
-                VStack(spacing: SPAISpacing.s) {
-                    environmentRow(icon: "thermometer.medium", label: "Temperature",
-                                   value: environment.temperatureF.map { "\($0)°F" }
-                                       ?? (environment.errorMessage == nil ? "…" : "—"),
-                                   ok: temperatureOK)
-                    environmentRow(icon: "humidity.fill", label: "Humidity",
-                                   value: environment.humidityPct.map { "\($0)%" }
-                                       ?? (environment.errorMessage == nil ? "…" : "—"),
-                                   ok: humidityOK)
-                    environmentRow(icon: "wind", label: "Air pressure",
-                                   value: positivePressure ? "Positive" : "Negative", ok: positivePressure)
-                }
-                .padding(12)
-                .background(SPAIColor.surface, in: RoundedRectangle(cornerRadius: SPAIRadius.small, style: .continuous))
-                .transition(.opacity)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Temperature \(environment.temperatureF.map(String.init) ?? "unavailable") degrees. Humidity \(environment.humidityPct.map(String.init) ?? "unavailable") percent. Air pressure \(positivePressure ? "positive" : "negative").")
-            }
-        }
-    }
-
-    private func environmentRow(icon: String, label: String, value: String, ok: Bool) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(ok ? SPAIColor.primaryBright : SPAIColor.warning)
-                .frame(width: 20)
-            Text(label)
-                .font(SPAIFont.label)
-                .foregroundStyle(SPAIText.primary)
-            Spacer()
-            Text(value)
-                .font(SPAIFont.value)
-                .foregroundStyle(ok ? SPAIText.primary : SPAIColor.warning)
-            Circle()
-                .fill(ok ? SPAIColor.safe : SPAIColor.warning)
-                .frame(width: 7, height: 7)
-                .shadow(color: (ok ? SPAIColor.safe : SPAIColor.warning).opacity(0.8), radius: 3)
-        }
     }
 
     private func disclosureButton(_ title: String, isOpen: Bool, action: @escaping () -> Void) -> some View {
@@ -379,7 +287,7 @@ struct RiskGauge: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(0.08), lineWidth: lineWidth)
+                .stroke(Color.ink(0.08), lineWidth: lineWidth)
 
             Circle()
                 .trim(from: 0, to: hasValue ? CGFloat(max(min(value, 1), 0.03)) : 0)
@@ -398,18 +306,17 @@ struct RiskGauge: View {
             VStack(spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     Text(hasValue ? "\(Int(value * 100))" : "—")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 28, weight: .bold))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                     if hasValue {
                         Text("%")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .font(.system(size: 14, weight: .bold))
                     }
                 }
                 .foregroundStyle(hasValue ? color : SPAIText.tertiary)
-                Text("risk")
+                Text("Risk")
                     .font(.system(size: 13, weight: .semibold))
-                    .textCase(.uppercase)
                     .foregroundStyle(SPAIText.tertiary)
             }
         }

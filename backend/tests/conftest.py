@@ -18,7 +18,7 @@ def isolated_data(tmp_path, monkeypatch):
     monkeypatch.delenv("SPAI_RETENTION_DAYS", raising=False)
     monkeypatch.delenv("SPAI_OPERATOR_KEY", raising=False)
     store.use_store(store.Store(tmp_path / "test.db"))
-    for limiter in (security.login_limiter, security.pairing_limiter, security.pin_limiter):
+    for limiter in security.ALL_LIMITERS:
         limiter.reset()
     yield
     store.get_store().close()

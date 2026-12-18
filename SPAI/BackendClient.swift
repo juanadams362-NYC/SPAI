@@ -170,6 +170,7 @@ final class BackendClient {
         switch http.statusCode {
         case 200: return
         case 401: throw BackendError.unauthorized
+        case 402: throw BackendError.accessEnded
         case 404: throw BackendError.notFound
         case 405: throw BackendError.endpointMissing
         case 429: throw BackendError.rateLimited
@@ -247,6 +248,10 @@ final class BackendClient {
             // so the home screen asks to pair again instead of failing quietly.
             SchoolConnection.shared.forget()
             return .unpaired
+        } catch BackendError.accessEnded {
+            // The school's plan lapsed or was paused. Keep the pairing: it
+            // works again the moment access is renewed.
+            return .accessEnded
         } catch BackendError.notFound {
             return .outdated
         } catch BackendError.endpointMissing {
@@ -360,6 +365,9 @@ enum BackendConnection: Equatable {
     case unreachable
     /// The server is an older version without schools and pairing.
     case outdated
+    /// The school's SPAI access ended or was paused. Nothing is lost; runs
+    /// stay on the headset until it's renewed.
+    case accessEnded
 }
 
 struct DeviceInfo: Codable {
@@ -424,6 +432,8 @@ enum BackendError: Error {
     /// removed from the roster).
     case notFound
     case rateLimited
+    /// The school's SPAI access ended or was paused (HTTP 402).
+    case accessEnded
     case badCode
     case badAddress
 }
