@@ -12,6 +12,9 @@
 //   npm run admin demo                      # "Demo School" with a sample cohort
 //   npm run admin live-run -- "Avery Chen" [--rough]
 //   npm run admin backup                    # download a copy of the database
+//   npm run admin set-access -- --org <id> --until 2027-08-31 [--plan standard] [--learners 60] [--headsets 4]
+//   npm run admin pause -- --org <id>       # turn a school's access off now (e.g. didn't renew)
+//   npm run admin resume -- --org <id>      # turn it back on
 
 import { execFileSync } from 'node:child_process';
 
@@ -35,6 +38,13 @@ async function call(method, path, body) {
   if (!res.ok) throw new Error(`${res.status}: ${data.detail || res.statusText}`);
   return data;
 }
+
+const accessLine = (a) => {
+  if (!a) return '';
+  const limits = `${a.max_learners ?? 'unlimited'} students, ${a.max_headsets ?? 'unlimited'} headsets`;
+  if (!a.active) return `${a.plan} · ${a.reason === 'suspended' ? 'PAUSED' : `ENDED ${a.access_until}`} · ${limits}`;
+  return `${a.plan} · ${a.access_until ? `active until ${a.access_until} (${a.days_left} day${a.days_left === 1 ? '' : 's'} left)` : 'active, no end date'} · ${limits}`;
+};
 
 const need = (v, what) => { if (!v) { console.error(`Missing ${what}.`); process.exit(2); } return v; };
 
@@ -90,7 +100,36 @@ const commands = {
   async 'list-orgs'() {
     for (const o of (await call('GET', '/operator/orgs')).orgs) {
       console.log(`${o.id}  ${o.name}  · ${o.instructors} instructors · ${o.learners} learners · ${o.headsets} headsets`);
+      console.log(`    ${accessLine(o.access)}`);
     }
+  },
+
+  // A school's plan and how long it lasts. Only the flags given change.
+  //   --until 2027-08-31 | none     last day of access (UTC), or no end date
+  //   --plan standard               a label for what they bought
+  //   --learners 60 | none          student limit, or no limit
+  //   --headsets 4 | none           headset limit, or no limit
+  async 'set-access'() {
+    const org = need(flag('org'), '--org');
+    const num = (v) => (v === undefined ? undefined : v === 'none' ? null : Number(v));
+    const body = {};
+    if (flag('until') !== undefined) body.access_until = flag('until') === 'none' ? null : flag('until');
+    if (flag('plan') !== undefined) body.plan = flag('plan');
+    if (flag('learners') !== undefined) body.max_learners = num(flag('learners'));
+    if (flag('headsets') !== undefined) body.max_headsets = num(flag('headsets'));
+    if (!Object.keys(body).length) { console.error('Give at least one of --until, --plan, --learners, --headsets.'); process.exit(2); }
+    const r = await call('PATCH', `/operator/orgs/${org}/access`, body);
+    console.log(`${r.org.name}: ${accessLine(r.access)}`);
+  },
+
+  async pause() {
+    const r = await call('PATCH', `/operator/orgs/${need(flag('org'), '--org')}/access`, { suspended: true });
+    console.log(`${r.org.name}: paused. Headsets stop signing students in and the dashboard is export-only. Nothing is deleted.`);
+  },
+
+  async resume() {
+    const r = await call('PATCH', `/operator/orgs/${need(flag('org'), '--org')}/access`, { suspended: false });
+    console.log(`${r.org.name}: ${accessLine(r.access)}`);
   },
 
   async 'create-org'() {
