@@ -9,7 +9,6 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var appModel
 
     @AppStorage("backendURL") private var backendURL =  "http://127.0.0.1:8000"
-    @AppStorage("streamingFPS") private var streamingFPS = 5.0
     @AppStorage("alwaysShowOnboarding") private var alwaysShowOnboarding = false
     @AppStorage("speakSteps") private var speakSteps = false
     @AppStorage("detectOnDevice") private var detectOnDevice = true
@@ -145,7 +144,10 @@ struct SettingsView: View {
             .disabled(appModel.immersiveSpaceState != .open || !appModel.showCompanion)
             .accessibilityHint("Pip walks you around the workspace again")
 
+            #if DEBUG
+            // A developer switch. Students never see it in a release build.
             settingToggle("Always show onboarding (testing)", isOn: $alwaysShowOnboarding, tint: SPAIColor.primary)
+            #endif
         }
     }
 
@@ -222,15 +224,6 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            sectionDivider
-            sectionTitle("Detection")
-
-            settingBlock(title: "Streaming FPS: \(Int(streamingFPS))") {
-                Slider(value: $streamingFPS, in: 1...30, step: 1)
-                    .tint(SPAIColor.accent)
-                    .accessibilityLabel("Streaming frames per second")
-            }
-
         }
     }
 
@@ -274,6 +267,7 @@ struct SettingsView: View {
         case .unpaired:    connectionStatus = "This headset was disconnected from the dashboard. Connect it again from the home screen."
         case .unreachable: connectionStatus = "The server didn't answer. Check this headset is online."
         case .outdated:    connectionStatus = "The server is an older version without schools and sign-in."
+        case .accessEnded: connectionStatus = "Your school's SPAI access has ended. Runs stay on this headset until it's renewed."
         }
     }
 

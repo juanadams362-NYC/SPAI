@@ -186,7 +186,10 @@ class AppModel {
     /// Explicit show/hide choices the user has made. A panel with no entry
     /// here follows the current layout's default.
     var panelVisibility: [String: Bool] = [:]
-    var panelOpacity: Double = 0.85
+    var panelOpacity: Double {
+        didSet { UserDefaults.standard.set(panelOpacity, forKey: opacityKey) }
+    }
+    private let opacityKey = "panelOpacity"
     var panelsBillboard: Bool = true  // Panels look at you when you move
     var isSettingsWindowOpen: Bool = false
     var isUploadWindowOpen: Bool = false
@@ -367,6 +370,14 @@ class AppModel {
     /// The result of the run that just ended, scored on the headset so it
     /// shows immediately, online or not.
     private(set) var lastResult: CompetencyResult?
+    /// How long the run that just ended took, fixed the moment it ended so
+    /// the report and the status bar stop counting.
+    private(set) var lastRunDuration = 0
+    /// Where the time went in the run that just ended.
+    private(set) var lastStationTimes: [StationTime] = []
+    /// How the run that just ended compares with the learner's own earlier
+    /// runs on this headset ("Up 10 points on your last run").
+    private(set) var lastComparison: [String] = []
 
     enum UploadState: Equatable {
         case none
@@ -421,6 +432,9 @@ class AppModel {
         instrumentsSeen = []
         runFinished = false
         lastResult = nil
+        lastRunDuration = 0
+        lastStationTimes = []
+        lastComparison = []
         uploadState = .none
     }
 
@@ -436,11 +450,20 @@ class AppModel {
         runFinished = true
 
         let done = stationsCompleted
-        lastResult = Competency.score(
+        let result = Competency.score(
             events: runEvents,
             completed: completed,
             stationsCompleted: done,
             rubric: ProtocolStore.shared.rubric
+        )
+        lastResult = result
+        lastRunDuration = Int(Date().timeIntervalSince(sessionStart))
+        lastStationTimes = RunInsights.stationTimes(from: runEvents)
+        lastComparison = RunInsights.comparison(
+            score: result.score,
+            durationSeconds: lastRunDuration,
+            completed: completed,
+            previous: history.records(for: runOwner.learner?.id)
         )
 
         // Practice is a rehearsal and stays on the headset, as promised on
@@ -590,11 +613,16 @@ class AppModel {
             sessionComplete = true
             finishRun(completed: true)
             history.add(SessionRecord(
-                passed: contaminationCount == 0,
+                passed: lastResult?.verdict == .competent,
                 contaminationCount: contaminationCount,
-                durationSeconds: Int(Date().timeIntervalSince(sessionStart)),
+                durationSeconds: lastRunDuration,
                 events: eventLog.map { "\($0.timestamp)  \($0.message)" },
-                role: role.rawValue
+                role: role.rawValue,
+                learnerID: runOwner.learner?.id,
+                learnerName: runOwner.learner?.name,
+                score: lastResult?.score,
+                verdict: lastResult?.verdict.rawValue,
+                stationSeconds: Dictionary(uniqueKeysWithValues: lastStationTimes.map { ($0.step.backendName, $0.seconds) })
             ))
         }
         stepStarted = false
@@ -665,6 +693,7 @@ class AppModel {
         self.hasCompletedOnboarding = defaults.bool(forKey: onboardingKey)
         self.layout = defaults.string(forKey: layoutKey).flatMap(PanelLayout.init(rawValue:)) ?? .focus
         self.hasSeenSpatialTour = defaults.bool(forKey: spatialTourKey)
+        self.panelOpacity = defaults.object(forKey: "panelOpacity") as? Double ?? 0.85
         // These two default to on, so "never set" has to read as true.
         self.showCompanion = defaults.object(forKey: companionKey) as? Bool ?? true
         self.announceInstruments = defaults.object(forKey: announceKey) as? Bool ?? true

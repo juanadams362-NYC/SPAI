@@ -61,6 +61,7 @@ the whole picture.
     export SPAI_OPERATOR_KEY=<long random>       # optional
     export SPAI_RETENTION_DAYS=730               # optional
     export GEMINI_API_KEY=<key>                  # for Ask SPAI
+    export SPAI_PROXY_HOPS=1                     # proxies in front that append X-Forwarded-For (0 = none)
     uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers
 
 Serve it over HTTPS (any host's TLS, or a proxy in front). Then onboard a
@@ -84,6 +85,24 @@ and a headset pairing code, all printed. Not for real data.
 
     cd backend
     pytest -q
+
+GitHub Actions runs the same suite on every push that touches `backend/`
+(`.github/workflows/backend-tests.yml`).
+
+## Limits that keep one bad request from hurting a class
+
+| Limit | Value | Where |
+| --- | --- | --- |
+| Sign-in attempts | 8 per 5 min, per email and per address | `security.py` |
+| Pairing-code tries | 10 per 5 min, per address | `security.py` |
+| PIN checks (sign-in and offline-run uploads together) | 20 per 5 min per headset, plus a 10-minute lock after 5 wrong | `security.py`, `store.py` |
+| Ask SPAI questions | 30 per 5 min per headset | `security.py` |
+| Image upload | 10 MB, 40 megapixels | `routes/uploads.py`, `inference/detector.py` |
+| Frames being checked at once | 8; the rest wait up to 10 s, then get 503 and the headset checks on device | `routes/uploads.py` |
+
+Addresses come from the entry the host's proxy appends to `X-Forwarded-For`
+(`SPAI_PROXY_HOPS`, default 1), never from the entry a caller can write.
+Retention (`SPAI_RETENTION_DAYS`) is applied at startup and then daily.
 
 ## Run locally
 

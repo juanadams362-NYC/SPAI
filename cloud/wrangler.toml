@@ -1,0 +1,35 @@
+# SPAI server on Cloudflare Workers + D1 (free plan).
+#
+# Secrets (set once with `wrangler secret put <NAME>`):
+#   OPERATOR_KEY    long random string; unlocks `npm run admin` and server-wide settings
+#   PIN_PEPPER      long random string; mixed into every PIN hash. Never change it
+#                   after learners exist, or every PIN stops working.
+#   GEMINI_API_KEY  for Ask SPAI (optional; everything else works without it)
+
+name = "spai-server"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "spai"
+database_id = "526ce3a6-98b5-4588-8f25-737bfc610cde"
+migrations_dir = "migrations"
+
+[vars]
+# Days to keep runs after they end. Empty = keep until an instructor deletes them.
+RETENTION_DAYS = ""
+GEMINI_MODEL = "gemini-3.1-flash-lite"
+
+# Daily housekeeping: retention, expired sign-ins, old rate-limit and workflow rows.
+[triggers]
+crons = ["17 3 * * *"]
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+[observability]
+enabled = true

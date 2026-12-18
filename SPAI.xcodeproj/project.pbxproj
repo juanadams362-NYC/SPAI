@@ -242,7 +242,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "$(TARGET_NAME)/Info.plist";
 				INFOPLIST_KEY_NSHandsTrackingUsageDescription = "SPAI uses hand tracking to monitor sterile processing technique.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SPAI uses your location to show live temperature and humidity conditions on the environment panel.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SPAI uses the microphone to let you ask workflow questions by voice.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "SPAI uses speech recognition to transcribe voice questions for Ask SPAI.";
 				INFOPLIST_KEY_NSWorldSensingUsageDescription = "SPAI uses world sensing to place compliance panels in your workspace.";
@@ -278,7 +277,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "$(TARGET_NAME)/Info.plist";
 				INFOPLIST_KEY_NSHandsTrackingUsageDescription = "SPAI uses hand tracking to monitor sterile processing technique.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SPAI uses your location to show live temperature and humidity conditions on the environment panel.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SPAI uses the microphone to let you ask workflow questions by voice.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "SPAI uses speech recognition to transcribe voice questions for Ask SPAI.";
 				INFOPLIST_KEY_NSWorldSensingUsageDescription = "SPAI uses world sensing to place compliance panels in your workspace.";

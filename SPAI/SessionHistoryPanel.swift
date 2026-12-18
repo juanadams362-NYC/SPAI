@@ -18,6 +18,19 @@ struct SessionHistoryPanel: View {
     private var isObserver: Bool { appModel.role == .observer }
     private var isSupervisor: Bool { appModel.role == .supervisor }
 
+    /// A student sees their own runs. Supervisors and observers (only
+    /// reachable as a guest, from the status bar) see everything saved on
+    /// this headset.
+    private var records: [SessionRecord] {
+        isSupervisor || isObserver
+            ? appModel.history.records
+            : appModel.history.records(for: appModel.learner?.id)
+    }
+
+    private var passRate: Double {
+        records.isEmpty ? 0 : Double(records.filter(\.passed).count) / Double(records.count)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: SPAISpacing.m) {
             if let pair = comparePair {
@@ -47,7 +60,7 @@ struct SessionHistoryPanel: View {
         .animation(.easeInOut(duration: 0.2), value: selected != nil)
         .animation(.easeInOut(duration: 0.2), value: comparePair != nil)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Session history. \(appModel.history.records.count) saved sessions.")
+        .accessibilityLabel("Session history. \(records.count) saved sessions.")
     }
 
     private func backButton(action: @escaping () -> Void) -> some View {
@@ -66,7 +79,7 @@ struct SessionHistoryPanel: View {
     private var listView: some View {
         VStack(alignment: .leading, spacing: SPAISpacing.m) {
             PanelHeader("Session History", icon: "clock.arrow.circlepath", tint: SPAIColor.accent) {
-                SPAIChip(text: "\(appModel.history.records.count) saved", tint: Color.white.opacity(0.75))
+                SPAIChip(text: "\(records.count) saved", tint: Color.white.opacity(0.75))
             }
 
             if isSupervisor {
@@ -79,11 +92,11 @@ struct SessionHistoryPanel: View {
                     .foregroundStyle(SPAIColor.accent)
             }
 
-            if appModel.history.records.count >= 2 {
+            if records.count >= 2 {
                 compareToggleRow
             }
 
-            if appModel.history.records.isEmpty {
+            if records.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "tray")
                         .font(.system(size: 30, weight: .light))
@@ -91,7 +104,9 @@ struct SessionHistoryPanel: View {
                     Text("No sessions yet")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(SPAIColor.textSecondary)
-                    Text("Complete a workflow to save one.")
+                    Text(appModel.isSignedIn
+                         ? "Finish all five stations and your run is saved here."
+                         : "Complete a workflow to save one.")
                         .font(.system(size: 13))
                         .foregroundStyle(SPAIColor.textTertiary)
                 }
@@ -100,7 +115,7 @@ struct SessionHistoryPanel: View {
             } else {
                 ScrollView {
                     VStack(spacing: SPAISpacing.s) {
-                        ForEach(appModel.history.records) { record in
+                        ForEach(records) { record in
                             row(record)
                         }
                     }
@@ -141,7 +156,7 @@ struct SessionHistoryPanel: View {
         return Button {
             guard ready else { return }
             let records = compareSelectionIDs.compactMap { id in
-                appModel.history.records.first { $0.id == id }
+                records.first { $0.id == id }
             }
             guard records.count == 2 else { return }
             comparePair = ComparisonPair(a: records[0], b: records[1])
@@ -165,9 +180,9 @@ struct SessionHistoryPanel: View {
     }
 
     private var supervisorStats: some View {
-        let rate = Int(appModel.history.passRate * 100)
-        let passed = appModel.history.records.filter { $0.passed }.count
-        let total = appModel.history.records.count
+        let rate = Int(passRate * 100)
+        let passed = records.filter { $0.passed }.count
+        let total = records.count
         let rateColor = rate >= 80 ? SPAIColor.safe : SPAIColor.warning
 
         return HStack(spacing: SPAISpacing.l) {
@@ -175,7 +190,7 @@ struct SessionHistoryPanel: View {
                 Circle()
                     .stroke(Color.white.opacity(0.08), lineWidth: 7)
                 Circle()
-                    .trim(from: 0, to: total == 0 ? 0 : CGFloat(appModel.history.passRate))
+                    .trim(from: 0, to: total == 0 ? 0 : CGFloat(passRate))
                     .stroke(rateColor, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .shadow(color: rateColor.opacity(0.5), radius: 4)
@@ -316,7 +331,7 @@ struct SessionHistoryPanel: View {
                     Text(record.dateText)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(SPAIColor.textPrimary)
-                    Text("\(record.passed ? "Passed" : "Failed") · \(record.contaminationCount) events · \(record.durationText) · \(record.role)")
+                    Text(rowDetail(record))
                         .font(SPAIFont.caption)
                         .foregroundStyle(SPAIColor.textTertiary)
                         .lineLimit(1)
@@ -339,6 +354,18 @@ struct SessionHistoryPanel: View {
         .buttonStyle(.plain)
         .spaiHitTarget()
         .accessibilityLabel("\(record.dateText). \(record.passed ? "Passed" : "Failed"). \(record.contaminationCount) contamination events. Duration \(record.durationText). Run as \(record.role). \(isComparing ? (isSelected ? "Selected for comparison." : "Tap to select for comparison.") : (isObserver ? "Opens replay." : "Opens report."))")
+    }
+
+    private func rowDetail(_ record: SessionRecord) -> String {
+        var parts = [record.passed ? "Passed" : "Failed"]
+        if let score = record.score { parts.append("\(score) pts") }
+        if record.contaminationCount > 0 {
+            parts.append("\(record.contaminationCount) alert\(record.contaminationCount == 1 ? "" : "s")")
+        }
+        parts.append(record.durationText)
+        // Who it was matters when an instructor looks across the headset.
+        if isSupervisor || isObserver { parts.append(record.learnerName ?? "Guest") }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: - Comparison
