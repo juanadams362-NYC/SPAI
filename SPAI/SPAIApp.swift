@@ -29,6 +29,7 @@ struct SPAIApp: App {
             .environment(detectionService)
             .environment(continuityCamera)
             .spaiAppearance()
+            .task { WidgetBridge.shared.start(appModel) }
         }
         .windowStyle(.plain)
         .defaultSize(width: 1040, height: 720)
