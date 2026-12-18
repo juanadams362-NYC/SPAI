@@ -442,6 +442,10 @@ class AppModel {
             stationsCompleted: done,
             rubric: ProtocolStore.shared.rubric
         )
+        WidgetBridge.shared.recordRun(
+            id: runID, learner: runOwner.learner,
+            assessed: runOwner.mode == .assessed, result: lastResult
+        )
 
         // Practice is a rehearsal and stays on the headset, as promised on
         // the sign-in screen. So does anything a guest did.
