@@ -20,13 +20,18 @@ logger = get_logger(__name__)
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=500)
-    station: str = Field(..., description="e.g. decontamination, tray_assembly")
-    step_index: int = Field(0, ge=0, description="0-based index of current step")
+    station: str = Field(..., max_length=60, description="e.g. decontamination, tray_assembly")
+    step_index: int = Field(0, ge=0, le=200, description="0-based index of current step")
     detection_summary: str = Field("", max_length=500)
 
 
 @router.post("/ask")
 async def ask(req: AskRequest, device: dict = Depends(security.current_device)) -> dict:
+    # Every question is a paid AI call. A paired headset asks a few a minute
+    # at most; a leaked headset token shouldn't be able to run up the bill.
+    if not security.ask_limiter.hit(device["id"]):
+        raise HTTPException(status_code=429, detail="Lots of questions at once. Give it a minute, then ask again.")
+
     # Bad station name is the caller's fault -> 400, not 500.
     if req.station not in STATION_SCRIPTS:
         raise HTTPException(
