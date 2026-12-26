@@ -27,6 +27,9 @@ const learnerRow = (r) => ({
   id: r.id, name: r.name, cohort: r.cohort, is_demo: Boolean(r.is_demo),
   created_at: r.created_at, locked: r.locked_until > now(),
 });
+const signoffView = (so) => (so ? { by: so.instructor, at: so.signed_at, note: so.note, level_at_signoff: so.level_at_signoff } : null);
+export { signoffView };
+
 function sessionRow(r) {
   const detail = JSON.parse(r.detail || '{}');
   return {
@@ -71,7 +74,7 @@ export class Store {
   }
   // Permanently erase a school and everything that belongs to it.
   async deleteOrg(orgId) {
-    const tables = ['events', 'sessions', 'learners', 'logins', 'invites', 'devices', 'pairing_codes', 'protocols', 'audit'];
+    const tables = ['events', 'sessions', 'signoffs', 'learners', 'logins', 'invites', 'devices', 'pairing_codes', 'protocols', 'audit'];
     const stmts = tables.map((t) => t === 'logins'
       ? this.q('DELETE FROM logins WHERE instructor_id IN (SELECT id FROM instructors WHERE org_id = ?)', orgId)
       : this.q(`DELETE FROM ${t} WHERE org_id = ?`, orgId));
@@ -319,6 +322,7 @@ export class Store {
       this.q('DELETE FROM events WHERE org_id = ? AND session_id IN (SELECT id FROM sessions WHERE org_id = ? AND learner_id = ?)', orgId, orgId, learnerId),
       this.q('DELETE FROM sessions WHERE org_id = ? AND learner_id = ?', orgId, learnerId),
       this.q('DELETE FROM learners WHERE id = ? AND org_id = ?', learnerId, orgId),
+      this.q('DELETE FROM signoffs WHERE org_id = ? AND learner_id = ?', orgId, learnerId),
     ]);
     return gone.meta.changes > 0;
   }
@@ -328,9 +332,30 @@ export class Store {
     const [, , gone] = await this.DB.batch([
       this.q(`DELETE FROM events WHERE org_id = ? AND session_id IN (SELECT id FROM sessions WHERE org_id = ? AND learner_id IN (${demo}))`, orgId, orgId, orgId),
       this.q(`DELETE FROM sessions WHERE org_id = ? AND learner_id IN (${demo})`, orgId, orgId),
+      this.q(`DELETE FROM signoffs WHERE org_id = ? AND learner_id IN (${demo})`, orgId, orgId),
       this.q('DELETE FROM learners WHERE org_id = ? AND is_demo = 1', orgId),
     ]);
     return gone.meta.changes;
+  }
+
+  // ---- sign-offs -------------------------------------------------------------
+
+  async listSignoffs(orgId, learnerId = null) {
+    return learnerId
+      ? this.all('SELECT * FROM signoffs WHERE org_id = ? AND learner_id = ?', orgId, learnerId)
+      : this.all('SELECT * FROM signoffs WHERE org_id = ?', orgId);
+  }
+
+  async signOff(orgId, learnerId, station, who, note, level) {
+    await this.write(`INSERT INTO signoffs (org_id, learner_id, station, instructor_id, instructor, note, level_at_signoff, signed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(learner_id, station) DO UPDATE SET instructor_id = excluded.instructor_id, instructor = excluded.instructor,
+        note = excluded.note, level_at_signoff = excluded.level_at_signoff, signed_at = excluded.signed_at`,
+    orgId, learnerId, station, who.id, who.name, note, level, nowIso());
+  }
+
+  removeSignoff(orgId, learnerId, station) {
+    return this.write('DELETE FROM signoffs WHERE org_id = ? AND learner_id = ? AND station = ?', orgId, learnerId, station);
   }
 
   // ---- runs ------------------------------------------------------------------
@@ -457,6 +482,9 @@ export class Store {
       this.listLearners(orgId), this.listSessions(orgId, null, 5000), this.listDevices(orgId),
       this.listInstructors(orgId), this.getProtocol(orgId),
     ]);
+    const signoffs = await this.listSignoffs(orgId);
+    const signedBy = {};
+    for (const so of signoffs) (signedBy[so.learner_id] ||= {})[so.station] = so;
     const sessions = sessionsAll.filter((s) => s.mode === 'assessed');
     const byLearner = {};
     for (const s of sessions) if (s.learner_id) (byLearner[s.learner_id] ||= []).push(s);
@@ -479,7 +507,8 @@ export class Store {
         scores: runs.map((r) => r.score).slice(-12),
         competent: runs.some((r) => r.verdict === scoring.VERDICT_COMPETENT && r.identity === 'verified'),
         unconfirmed_runs: runs.filter((r) => r.identity !== 'verified').length,
-        skills: scoring.stationSkills(runs),
+        skills: scoring.stationSkills(runs).map((k) => ({ ...k, signoff: signoffView(signedBy[learner.id]?.[k.station]) })),
+        signed_off: Object.keys(signedBy[learner.id] || {}).length,
       };
     });
 

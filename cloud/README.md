@@ -45,7 +45,7 @@ D1 also keeps 7 days of point-in-time history (`wrangler d1 time-travel --help`)
 ```bash
 npm run db:local     # create the local database
 npm run dev          # http://127.0.0.1:8787, uses .dev.vars
-npm test             # 69 tests, run against the dev server
+npm test             # 70 tests, run against the dev server
 npm run deploy       # apply migrations, then deploy
 ```
 
